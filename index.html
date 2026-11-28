@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="style.css" />
 
   <!-- Core data & state -->
+  <script defer src="toastyy-fx.js"></script>
   <script defer src="zones.js"></script>
+  <script defer src="art.js"></script>
   <script defer src="fish-data.js"></script>
   <script defer src="state.js"></script>
 
@@ -15,6 +17,8 @@
   <script defer src="audio.js"></script>
   <script defer src="water.js"></script>
   <script defer src="cast.js"></script>
+  <script defer src="emblem.js"></script>
+  <script defer src="company.js"></script>
 
   <!-- Collection book & main game loop -->
   <script defer src="book.js"></script>
@@ -24,7 +28,13 @@
   <!-- Top HUD Bar -->
   <header class="hud-bar" aria-label="Game Status">
     <div class="hud-group hud-brand">
-      <span class="game-title">FLY FISHING</span>
+      <button id="btn-company" class="company-btn" type="button" title="Company menu — account, themes, prestige">
+        <canvas id="company-emblem" class="company-emblem" width="72" height="72"></canvas>
+        <span class="company-text">
+          <span id="company-name" class="company-name">Name your company</span>
+          <span class="company-sub">FLY FISHING ▾</span>
+        </span>
+      </button>
       <span id="zone-badge" class="pill pill-zone">Calm Pond</span>
       <span id="boat-badge" class="pill pill-boat">Jon Boat Mk.I</span>
     </div>
@@ -132,6 +142,11 @@
     </section>
   </main>
 
+  <footer class="site-foot">
+    <span>&gt; fly fishing • a <a href="https://toastyy.art">toastyy.art</a> game</span>
+    <span><a href="https://pretzels.toastyy.art">pete's pretzels</a> • <a href="https://toastyy.art">home</a></span>
+  </footer>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
@@ -193,10 +208,66 @@
       <div class="option-actions">
         <button id="btn-export-save" class="btn btn-ghost" type="button">Export Save JSON</button>
         <button id="btn-import-save" class="btn btn-ghost" type="button">Import Save JSON</button>
-        <button id="btn-prestige-reset" class="btn btn-warn" type="button">Prestige for Pearls</button>
-        <button id="btn-hard-reset" class="btn btn-danger" type="button">Wipe Save</button>
       </div>
       <textarea id="save-io-box" class="save-io-box hidden" rows="5" placeholder="Paste save JSON here to import..."></textarea>
+    </div>
+  </div>
+
+  <!-- Modal: Company setup / edit (name + emblem maker) -->
+  <div id="modal-setup" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="setup-title">Name your fishing company</h2>
+          <p id="setup-sub" class="modal-sub">Pick a name and design your emblem.</p>
+        </div>
+        <button id="btn-setup-cancel" class="btn btn-icon hidden" type="button">✕</button>
+      </div>
+      <div class="setup-name-row">
+        <canvas id="setup-preview" class="setup-preview" width="96" height="96"></canvas>
+        <div class="setup-name-field">
+          <input id="setup-name" class="setup-name" type="text" maxlength="24" placeholder="Company name (e.g. Toasty Tackle &amp; Co.)" autocomplete="off" spellcheck="false" />
+          <span id="setup-name-err" class="setup-err"></span>
+        </div>
+        <button id="btn-setup-save" class="btn btn-accent setup-save" type="button" disabled>Launch company</button>
+      </div>
+      <div id="emblem-editor-root"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Company menu (click your company name) -->
+  <div id="modal-company" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="company-menu-name">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="company-head">
+          <canvas id="company-menu-emblem" class="company-menu-emblem" width="160" height="160"></canvas>
+          <div>
+            <h2 id="company-menu-name">Company</h2>
+            <p id="company-menu-stats" class="modal-sub"></p>
+            <button id="btn-edit-company" class="btn btn-ghost" type="button">✏️ Edit name &amp; emblem</button>
+          </div>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-company" type="button">✕</button>
+      </div>
+
+      <div class="menu-section">
+        <h3>Account</h3>
+        <div id="account-box" class="account-box"></div>
+      </div>
+
+      <div class="menu-section">
+        <h3>Theme</h3>
+        <div id="theme-grid" class="theme-grid"></div>
+        <div id="fx-row" class="ee-row ee-wrap fx-row"></div>
+      </div>
+
+      <div class="menu-section">
+        <h3>Run</h3>
+        <div class="option-actions">
+          <button id="btn-prestige-reset" class="btn btn-warn" type="button">Prestige for Pearls</button>
+          <button id="btn-hard-reset" class="btn btn-danger" type="button">Wipe Save</button>
+        </div>
+      </div>
     </div>
   </div>
 </body>

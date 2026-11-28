@@ -12,6 +12,7 @@ class SoundManager {
     this.bgm = new Audio();
     this.bgm.loop = true;
     this.currentTrack = null;
+    this.currentZoneId = null;
     this.audioCtx = null;
     this.noiseBuf = null;
 
@@ -24,7 +25,6 @@ class SoundManager {
     this.probeSfxFiles();
   }
 
-  /* Probe once at startup so playing a sound never waits on a 404 (that wait is what made it feel laggy). */
   probeSfxFiles() {
     const exts = ["mp3", "wav", "ogg"];
     for (const slot of this.sfxSlots) {
@@ -59,27 +59,34 @@ class SoundManager {
     this.bgm.volume = muted ? 0 : Math.max(0, Math.min(1, GameState.options.musicVol));
   }
 
-  playZoneMusic(zoneId) {
+  playZoneMusic(zoneId, { forceNewTrack = false } = {}) {
     const zone = getZoneById(zoneId);
     const tracks = (zone && zone.tracks) || ["music/painted_sky.mp3"];
-    const nextTrack = tracks[Math.floor(Math.random() * tracks.length)];
-    if (this.currentTrack === nextTrack && !this.bgm.paused) {
+    const sameZone = this.currentZoneId === zoneId;
+
+    if (sameZone && !forceNewTrack && this.currentTrack && !this.bgm.paused) {
       this.applyVolumes();
       return;
     }
-    this.currentTrack = nextTrack;
-    this.bgm.src = nextTrack;
+
+    const candidates = sameZone && tracks.length > 1
+      ? tracks.filter((t) => t !== this.currentTrack)
+      : tracks;
+    const pool = candidates.length ? candidates : tracks;
+    const nextTrack = pool[Math.floor(Math.random() * pool.length)];
+
+    this.currentZoneId = zoneId;
+    if (!sameZone || forceNewTrack || !this.currentTrack) {
+      this.currentTrack = nextTrack;
+      this.bgm.src = nextTrack;
+    }
     this.applyVolumes();
+
     if (!GameState.options.muted) {
-      this.bgm.play().catch(() => {
-        // Autoplay blocked until first user gesture; main.js retries on click/key
-      });
+      this.bgm.play().catch(() => {});
     }
   }
 
-  /**
-   * Plays a named SFX slot. opts.power (0..1) scales the swoosh/plop for good vs sloppy casts.
-   */
   playSfx(slot, opts = {}) {
     if (GameState.options.muted) return;
     const vol = Math.max(0, Math.min(1, GameState.options.sfxVol));
@@ -93,7 +100,6 @@ class SoundManager {
       if (entry && entry.ok && entry.audio) {
         const node = entry.audio.cloneNode();
         node.volume = Math.min(1, vol * (0.65 + 0.35 * power));
-        // tiny pitch variation keeps repeated casts from sounding robotic
         node.playbackRate = 0.95 + Math.random() * 0.1;
         node.play().catch(() => this.synthSlot(slot, vol, power));
         return;
@@ -114,7 +120,6 @@ class SoundManager {
     return this.noiseBuf;
   }
 
-  /* Whoosh: band-passed noise that sweeps up then down, plus a low "thwip" body. */
   synthSwoosh(vol, power) {
     const ctx = this.audioCtx;
     const now = ctx.currentTime;
@@ -152,7 +157,6 @@ class SoundManager {
     osc.stop(now + 0.17);
   }
 
-  /* Plop: rising bloop + tiny droplet tink + filtered splash noise. Longer casts = deeper, bigger plop. */
   synthPlop(vol, power) {
     const ctx = this.audioCtx;
     const now = ctx.currentTime;
@@ -204,7 +208,6 @@ class SoundManager {
     noise.stop(now + 0.28);
   }
 
-  /* Soft reel ratchet clicks as the rod draws back. */
   synthCharge(vol) {
     const ctx = this.audioCtx;
     const now = ctx.currentTime;
@@ -239,11 +242,10 @@ class SoundManager {
     gain.connect(ctx.destination);
 
     if (slot === "perfect") {
-      // Pleasant warm chime arpeggio
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(523.25, now); // C5
-      osc.frequency.setValueAtTime(659.25, now + 0.06); // E5
-      osc.frequency.setValueAtTime(783.99, now + 0.12); // G5
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.06);
+      osc.frequency.setValueAtTime(783.99, now + 0.12);
       gain.gain.setValueAtTime(0.14 * vol, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       osc.start(now);

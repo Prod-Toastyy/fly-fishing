@@ -27,13 +27,16 @@ class FlyFishingGame {
     );
     this.castDial = new CastDial(
       document.getElementById("cast-dial"),
-      (band) => this.handleCastReleased(band)
+      (band, quality) => this.handleCastReleased(band, quality)
     );
     this.bookUI = new CollectionBookUI();
 
+    ToastyyFX.init({ current: "fishing" });
     preloadAllFishImages();
     this.bindUI();
     this.initState();
+    this.company = new CompanyUI(this);
+    this.company.init();
     this.renderAll();
     requestAnimationFrame((ts) => this.loop(ts));
   }
@@ -98,7 +101,7 @@ class FlyFishingGame {
     card.style.setProperty("--rarity", rar.color);
     card.classList.toggle("is-shiny", Boolean(rec.isShiny));
 
-    const art = createFishArtElement(species, { shiny: rec.isShiny, size: 62 });
+    const art = createFishArtElement(species, { shiny: rec.isShiny });
     const info = document.createElement("div");
     info.className = "catch-info";
     const rarityEl = document.createElement("div");
@@ -304,13 +307,16 @@ class FlyFishingGame {
       const keepBook = GameState.book;
       const keepOptions = GameState.options;
       const keepAllTime = GameState.totalCaughtAllTime;
+      const keepCompany = GameState.company;
 
       GameState = createDefaultState();
       GameState.pearls = keepPearls;
       GameState.book = keepBook;
       GameState.options = keepOptions;
       GameState.totalCaughtAllTime = keepAllTime;
+      GameState.company = keepCompany;
       saveGameToLocal();
+      this.company.closeMenu();
       this.applyZoneTheme(GameState.currentZone);
       this.renderAll();
       this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
@@ -323,6 +329,10 @@ class FlyFishingGame {
       this.applyZoneTheme(GameState.currentZone);
       this.syncOptionsInputs();
       this.renderAll();
+      this.company.closeMenu();
+      this.company.applyTheme();
+      this.company.updateHud();
+      this.company.ensureSetup();
       this.showToast("Save wiped.");
     });
   }
@@ -580,14 +590,23 @@ class FlyFishingGame {
   createUpgradeIcon(def) {
     const folder = def.isConsumable ? "bait" : "gear";
     const img = document.createElement("img");
-    img.src = `img/${folder}/${def.id}.png`;
     img.alt = def.name;
     img.style.width = "36px";
     img.style.height = "36px";
     img.style.objectFit = "contain";
     img.style.borderRadius = "7px";
     img.style.flexShrink = "0";
-    img.onerror = () => img.remove();
+    const cached = getArtUrlSync(folder, def.id);
+    if (cached) {
+      img.src = cached;
+    } else if (cached === null) {
+      img.style.display = "none";
+    } else {
+      img.style.display = "none";
+      findArtUrl(folder, def.id).then((url) => {
+        if (url) { img.src = url; img.style.display = ""; } else { img.remove(); }
+      });
+    }
     return img;
   }
 

@@ -1,4 +1,4 @@
-/* water.js — WebGL Water + Rod Wind-Up/Whip Cast + Flying Line + Splash + Fish Leap */
+/* water.js — WebGL Water + Vector Boats + Rod Wind-Up/Whip Cast + Flying Line + Splash + Fish Leap */
 
 const WATER_VERT_SRC = `
 attribute vec2 a_pos;
@@ -22,18 +22,18 @@ void main() {
   vec2 uv = v_uv;
   float wave1 = sin(uv.x * 16.0 + u_time * 2.1) * 0.018;
   float wave2 = cos(uv.x * 29.0 - u_time * 1.55) * 0.010;
-  float surfaceY = 0.58 + wave1 + wave2;
+  float surfaceY = 0.50 + wave1 + wave2;
 
   if (uv.y > surfaceY) {
-    float skyT = clamp((uv.y - surfaceY) / 0.42, 0.0, 1.0);
+    float skyT = clamp((uv.y - surfaceY) / 0.5, 0.0, 1.0);
     vec3 duskSky = mix(vec3(0.98, 0.62, 0.34), vec3(0.14, 0.24, 0.42), skyT);
-    float sunGlow = exp(-length((uv - vec2(0.76, 0.76)) * vec2(2.2, 3.8)));
+    float sunGlow = exp(-length((uv - vec2(0.76, 0.68)) * vec2(2.2, 3.8)));
     duskSky += vec3(1.0, 0.82, 0.48) * sunGlow * 0.55;
     gl_FragColor = vec4(duskSky, 1.0);
     return;
   }
 
-  float depth = clamp((surfaceY - uv.y) / 0.58, 0.0, 1.0);
+  float depth = clamp((surfaceY - uv.y) / 0.5, 0.0, 1.0);
   vec3 waterCol = mix(u_topColor, u_deepColor, pow(depth, 0.85));
 
   float causticA = sin(uv.x * 36.0 + u_time * 2.4 + depth * 9.0);
@@ -56,13 +56,168 @@ const ZONE_PALETTES = {
   ocean: { top: [0.12, 0.38, 0.64], deep: [0.03, 0.10, 0.24], foam: [0.82, 0.96, 0.95] }
 };
 
-/* Rod angles are canvas radians in the boat's local frame (0 = pointing right, negative = up). */
+const VECTOR_BOATS = {
+  jon_boat_1: {
+    w: 92,
+    anglerX: 0.16,
+    draw(ctx, w) {
+      const hw = w * 0.5;
+      ctx.fillStyle = "#2b3947";
+      ctx.fillRect(-hw - 5, -10, 7, 11);
+      ctx.fillStyle = "#4ecdc4";
+      ctx.fillRect(-hw - 4, -9, 5, 3);
+
+      ctx.fillStyle = "#6f4524";
+      ctx.strokeStyle = "#f6bd60";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-hw, -5);
+      ctx.lineTo(hw * 0.72, -5);
+      ctx.lineTo(hw, -12);
+      ctx.lineTo(hw * 0.76, 12);
+      ctx.lineTo(-hw * 0.78, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#9c6234";
+      ctx.fillRect(-hw * 0.55, -8, 12, 4);
+      ctx.fillRect(hw * 0.22, -8, 12, 4);
+    }
+  },
+  skiff_2: {
+    w: 102,
+    anglerX: 0.14,
+    draw(ctx, w) {
+      const hw = w * 0.5;
+      ctx.fillStyle = "#8d4925";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.92, -6);
+      ctx.lineTo(hw * 0.65, -6);
+      ctx.quadraticCurveTo(hw * 0.96, -7, hw, -15);
+      ctx.quadraticCurveTo(hw * 0.88, 12, hw * 0.45, 13);
+      ctx.lineTo(-hw * 0.72, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#c97a42";
+      ctx.fillRect(hw * 0.1, -14, 14, 9);
+      ctx.fillStyle = "#203347";
+      ctx.fillRect(hw * 0.13, -12, 8, 4);
+    }
+  },
+  river_cat_3: {
+    w: 112,
+    anglerX: 0.12,
+    draw(ctx, w) {
+      const hw = w * 0.5;
+      ctx.fillStyle = "#264653";
+      ctx.strokeStyle = "#f4a261";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.95, -5);
+      ctx.lineTo(hw * 0.55, -5);
+      ctx.lineTo(hw, -13);
+      ctx.lineTo(hw * 0.72, 13);
+      ctx.lineTo(-hw * 0.82, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f4a261";
+      ctx.fillRect(-hw * 0.84, -2, w * 0.84, 3.5);
+      ctx.strokeStyle = "#e9c46a";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.05, -5);
+      ctx.lineTo(hw * 0.18, -22);
+      ctx.lineTo(hw * 0.52, -22);
+      ctx.lineTo(hw * 0.62, -5);
+      ctx.stroke();
+    }
+  },
+  coastal_dory_4: {
+    w: 122,
+    anglerX: 0.1,
+    draw(ctx, w) {
+      const hw = w * 0.5;
+      ctx.fillStyle = "#1d3557";
+      ctx.strokeStyle = "#48cae4";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.92, -7);
+      ctx.lineTo(hw * 0.58, -7);
+      ctx.quadraticCurveTo(hw * 0.95, -8, hw, -19);
+      ctx.quadraticCurveTo(hw * 0.85, 13, hw * 0.35, 14);
+      ctx.lineTo(-hw * 0.75, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f1faee";
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.14, -7);
+      ctx.lineTo(hw * 0.26, -19);
+      ctx.lineTo(hw * 0.68, -19);
+      ctx.lineTo(hw * 0.82, -7);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "#f6bd60";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.38, -19);
+      ctx.lineTo(hw * 0.38, -36);
+      ctx.stroke();
+    }
+  },
+  deep_trawler_5: {
+    w: 134,
+    anglerX: 0.09,
+    draw(ctx, w) {
+      const hw = w * 0.5;
+      ctx.fillStyle = "#132a4a";
+      ctx.strokeStyle = "#80ed99";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.95, -8);
+      ctx.lineTo(hw * 0.62, -8);
+      ctx.quadraticCurveTo(hw * 0.96, -9, hw, -21);
+      ctx.quadraticCurveTo(hw * 0.86, 14, hw * 0.3, 15);
+      ctx.lineTo(-hw * 0.8, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e2ece9";
+      ctx.fillRect(hw * 0.12, -24, 34, 16);
+      ctx.fillStyle = "#48cae4";
+      ctx.fillRect(hw * 0.18, -21, 9, 6);
+      ctx.fillRect(hw * 0.31, -21, 9, 6);
+
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.28, -24);
+      ctx.lineTo(hw * 0.28, -40);
+      ctx.moveTo(hw * 0.2, -35);
+      ctx.lineTo(hw * 0.36, -35);
+      ctx.stroke();
+    }
+  }
+};
+
+const WATERLINE = 0.50;
+
 const ROD = {
-  REST: -0.78,   // relaxed, tip up and forward
-  BACK: -2.55,   // fully wound back over the shoulder
-  FWD: -0.12,    // whipped forward, nearly flat
+  REST: -0.78,
+  BACK: -2.55,
+  FWD: -0.12,
   LEN: 52,
-  PX: 3,         // hand/pivot position
+  PX: 3,
   PY: -12
 };
 
@@ -80,11 +235,11 @@ class WaterScene {
     this.useWebGL = false;
 
     this.dpr = 1;
-    this.unit = 1; // pixel scale for all sprite-ish drawing (includes devicePixelRatio)
+    this.unit = 1;
 
     this.bobberState = { active: false, biting: false, xRatio: 0.55 };
     this.bobPos = { x: 0, y: 0 };
-    this.boatPos = { x: 0, y: 0 };
+    this.boatPos = { x: 0, y: 0, ox: 0 };
     this.tip = { x: 0, y: 0 };
 
     this.rod = { a: ROD.REST, v: 0, mode: "idle", t: 0 };
@@ -99,25 +254,11 @@ class WaterScene {
     this.splashes = [];
     this.particles = [];
     this.texts = [];
-    this.boatImages = {};
     this.lastNow = 0;
 
-    this.initBoatSprites();
     this.initWebGL();
     this.resize();
     window.addEventListener("resize", () => this.resize());
-  }
-
-  /* ---------- setup ---------- */
-
-  initBoatSprites() {
-    if (typeof BOAT_TIERS === "undefined") return;
-    for (const boat of BOAT_TIERS) {
-      const img = new Image();
-      img.onload = () => { this.boatImages[boat.id] = img; };
-      img.onerror = () => console.info(`[boats] img/boats/${boat.id}.png not found — using drawn fallback`);
-      img.src = `img/boats/${boat.id}.png`;
-    }
   }
 
   initWebGL() {
@@ -172,7 +313,7 @@ class WaterScene {
     this.glCanvas.height = h;
     this.overlayCanvas.width = w;
     this.overlayCanvas.height = h;
-    this.unit = Math.max(0.75, Math.min(1.45, rect.height / 260)) * this.dpr;
+    this.unit = Math.max(0.95, Math.min(1.9, rect.height / 190)) * this.dpr;
 
     if (this.useWebGL && this.gl) {
       this.gl.viewport(0, 0, w, h);
@@ -185,14 +326,11 @@ class WaterScene {
     return w1 + w2;
   }
 
-  /* ---------- public API used by main.js ---------- */
-
   setBobber(active, biting = false) {
     this.bobberState.active = active;
     this.bobberState.biting = biting;
   }
 
-  /** Called every frame: tells the scene if we're winding up and how good the current needle spot is. */
   setCharge(on, color, quality) {
     if (on && !this.charge.on) this.charge.t = 0;
     this.charge.on = on;
@@ -200,7 +338,6 @@ class WaterScene {
     this.charge.q = quality || 0;
   }
 
-  /** Release: whip the rod forward and fling the line. onLand(quality, feet) fires when the lure hits the water. */
   startCast(quality, band, onLand) {
     this.charge.on = false;
     this.rod.mode = "launch";
@@ -211,12 +348,10 @@ class WaterScene {
     this.pendingLaunch = { q: quality, band, onLand, wait: 0 };
   }
 
-  /** Quick rod twitch (bite = small, hook set = big). */
   kickRod(strength = 0.5) {
     this.rod.v -= strength * 6;
   }
 
-  /** Animate the lure zipping back to the rod (fish escaped). */
   retractLine() {
     if (this.bobberState.active) {
       this.retract = { t: 0, dur: 0.3, sx: this.bobPos.x, sy: this.bobPos.y };
@@ -225,7 +360,6 @@ class WaterScene {
     this.bobberState.biting = false;
   }
 
-  /** Fish leaps out of the water and arcs into the boat. */
   launchFish(species, isShiny, color, onDone) {
     const u = this.unit;
     const sx = this.bobPos.x || this.overlayCanvas.width * 0.5;
@@ -234,9 +368,9 @@ class WaterScene {
       t: 0,
       dur: 0.78,
       sx, sy,
-      ex: this.boatPos.x - 2 * u,
+      ex: this.boatPos.x + (this.boatPos.ox || 0) - 2 * u,
       ey: this.boatPos.y - 30 * u,
-      H: 78 * u,
+      H: 62 * u,
       species,
       isShiny,
       color: color || "#ffffff",
@@ -249,12 +383,9 @@ class WaterScene {
     this.bobberState.biting = false;
   }
 
-  /** Back-compat helper. */
   spawnSplash(x, y, color = "#fff3b0") {
     this.ringSplash(x, y, 0.5, color);
   }
-
-  /* ---------- effects ---------- */
 
   landRatio(q) {
     return 0.36 + 0.50 * clamp01(q);
@@ -305,8 +436,6 @@ class WaterScene {
     return ft;
   }
 
-  /* ---------- per-frame ---------- */
-
   render(nowMs, zoneId) {
     const timeSec = nowMs * 0.001;
     const dt = this.lastNow ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastNow) / 1000)) : 0.016;
@@ -336,14 +465,14 @@ class WaterScene {
     const ctx = this.glCanvas.getContext("2d");
     if (!ctx) return;
 
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h * WATERLINE);
     skyGrad.addColorStop(0, "#23395d");
     skyGrad.addColorStop(1, "#f4a261");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
     const waveOffsetPx = this.sampleWaveOffset(0.5, timeSec) * h;
-    const waterTopY = h * 0.42 - waveOffsetPx;
+    const waterTopY = h * WATERLINE - waveOffsetPx;
 
     const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
     waterGrad.addColorStop(0, `rgb(${Math.round(pal.top[0] * 255)}, ${Math.round(pal.top[1] * 255)}, ${Math.round(pal.top[2] * 255)})`);
@@ -374,7 +503,7 @@ class WaterScene {
     } else if (this.charge.on) {
       const pull = easeOutCubic(clamp01(this.charge.t / 0.4));
       target = ROD.REST + (ROD.BACK - ROD.REST) * pull;
-      if (pull >= 1) target += Math.sin(this.charge.t * 38) * 0.012; // strained tremble at full draw
+      if (pull >= 1) target += Math.sin(this.charge.t * 38) * 0.012;
       k = 110;
       c = 15;
     }
@@ -391,11 +520,10 @@ class WaterScene {
     const ctx = this.overlayCtx;
     ctx.clearRect(0, 0, w, h);
     const u = this.unit;
-    const waterY = (xr) => h * 0.42 - this.sampleWaveOffset(xr, timeSec) * h;
+    const waterY = (xr) => h * WATERLINE - this.sampleWaveOffset(xr, timeSec) * h;
 
     this.updateRod(dt);
 
-    // Boat rock spring (kicked by casts)
     const br = this.boatRock;
     br.v += (-60 * br.a - 5 * br.v) * dt;
     br.a += br.v * dt;
@@ -410,9 +538,11 @@ class WaterScene {
     const currentBoat = typeof getBoatByTier === "function"
       ? getBoatByTier(typeof getUpgradeLevel === "function" ? getUpgradeLevel("boat_upgrade") : 1)
       : { id: "jon_boat_1" };
-    const boatImg = this.boatImages[currentBoat.id];
+    const vecBoat = VECTOR_BOATS[currentBoat.id] || VECTOR_BOATS.jon_boat_1;
+    const boatW = vecBoat.w;
+    const offX = boatW * vecBoat.anglerX;
+    this.boatPos.ox = offX * u;
 
-    // Angler leans back while winding up and forward on the throw
     const rod = this.rod;
     const n = Math.max(-0.6, Math.min(1.1, (ROD.REST - rod.a) / (ROD.REST - ROD.BACK)));
     const lean = -0.2 * n;
@@ -435,51 +565,32 @@ class WaterScene {
       y: pivot.y + 0.5 * ROD.LEN * dir.y + perp.y * bend
     };
 
-    // ----- boat + angler + rod (local space) -----
     ctx.save();
     ctx.translate(boatX, boatY);
     ctx.rotate(tilt);
     ctx.scale(u, u);
 
-    if (boatImg) {
-      const aspect = boatImg.naturalWidth / Math.max(1, boatImg.naturalHeight);
-      const bw = Math.min(150, 48 * aspect);
-      ctx.drawImage(boatImg, -bw / 2, -28, bw, 48);
-    } else {
-      ctx.fillStyle = "#6e3f1d";
-      ctx.beginPath();
-      ctx.moveTo(-46, -4);
-      ctx.lineTo(44, -4);
-      ctx.lineTo(30, 14);
-      ctx.lineTo(-32, 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#f6bd60";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = "#9c5c2f";
-      ctx.fillRect(-16, -9, 32, 5);
-    }
+    vecBoat.draw(ctx, boatW);
 
-    // angler (leans around the hips)
+    ctx.translate(offX, 0);
+
     ctx.save();
     ctx.translate(hip.x, hip.y);
     ctx.rotate(lean);
     ctx.translate(-hip.x, -hip.y);
-    ctx.fillStyle = "#b4533a";            // flannel torso
+    ctx.fillStyle = "#b4533a";
     ctx.fillRect(-9, -20, 12, 16);
-    ctx.fillStyle = "#f0c8a0";            // head
+    ctx.fillStyle = "#f0c8a0";
     ctx.beginPath();
     ctx.arc(-3, -25.5, 5.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#4ecdc4";            // beanie
+    ctx.fillStyle = "#4ecdc4";
     ctx.beginPath();
     ctx.arc(-3, -26.5, 5.6, Math.PI, 0);
     ctx.fill();
     ctx.fillRect(-8.6, -27.2, 11.2, 2.2);
     ctx.restore();
 
-    // arm
     ctx.strokeStyle = "#8f3f2a";
     ctx.lineWidth = 3.4;
     ctx.lineCap = "round";
@@ -488,21 +599,19 @@ class WaterScene {
     ctx.lineTo(pivot.x, pivot.y);
     ctx.stroke();
 
-    // rod
     ctx.strokeStyle = "#f6bd60";
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(pivot.x, pivot.y);
     ctx.quadraticCurveTo(ctrl.x, ctrl.y, tipL.x, tipL.y);
     ctx.stroke();
-    ctx.strokeStyle = "#5b3a1c";          // handle
+    ctx.strokeStyle = "#5b3a1c";
     ctx.lineWidth = 3.8;
     ctx.beginPath();
     ctx.moveTo(pivot.x - dir.x * 4, pivot.y - dir.y * 4);
     ctx.lineTo(pivot.x + dir.x * 9, pivot.y + dir.y * 9);
     ctx.stroke();
 
-    // tip glow while winding up (turns green on the sweet spot)
     if (this.charge.on) {
       const pulse = 0.6 + 0.4 * Math.sin(timeSec * 14);
       ctx.fillStyle = this.charge.color;
@@ -514,15 +623,14 @@ class WaterScene {
     }
     ctx.restore();
 
-    // tip in canvas space
     const cosT = Math.cos(tilt);
     const sinT = Math.sin(tilt);
-    const tipX = boatX + (tipL.x * cosT - tipL.y * sinT) * u;
-    const tipY = boatY + (tipL.x * sinT + tipL.y * cosT) * u;
+    const tipLx = tipL.x + offX;
+    const tipX = boatX + (tipLx * cosT - tipL.y * sinT) * u;
+    const tipY = boatY + (tipLx * sinT + tipL.y * cosT) * u;
     this.tip.x = tipX;
     this.tip.y = tipY;
 
-    // ----- launch the lure once the rod whips past the shoulder -----
     if (this.pendingLaunch) {
       const pl = this.pendingLaunch;
       pl.wait += dt;
@@ -536,13 +644,12 @@ class WaterScene {
           q: pl.q,
           band: pl.band,
           onLand: pl.onLand,
-          H: (16 + 44 * pl.q) * u
+          H: (10 + 30 * pl.q) * u
         };
         this.pendingLaunch = null;
       }
     }
 
-    // ----- landing preview while winding up -----
     if (this.charge.on && !this.flight) {
       const pr = this.landRatio(this.charge.q);
       const px = w * pr;
@@ -558,7 +665,6 @@ class WaterScene {
       ctx.restore();
     }
 
-    // ----- line + lure -----
     const drawLine = (x0, y0, x1, y1, sag) => {
       ctx.strokeStyle = "rgba(242, 247, 251, 0.78)";
       ctx.lineWidth = Math.max(1, 1.3 * u);
@@ -610,7 +716,6 @@ class WaterScene {
       drawLine(tipX, tipY, x, y, 14 * u * (1 - p) + 2 * u);
       drawBobber(x, y, false);
 
-      // sparkly wake behind the lure (gold on perfect)
       const perfect = f.band && f.band.id === "green";
       if (Math.random() < 0.7) {
         this.particles.push({
@@ -651,7 +756,6 @@ class WaterScene {
       if (p >= 1) this.retract = null;
     }
 
-    // dangling line + fly when nothing is out (swings with the rod)
     if (!this.flight && !this.bobberState.active && !this.retract) {
       const d = this.dangle;
       const tx = tipX;
@@ -670,7 +774,6 @@ class WaterScene {
       this.dangle.ready = false;
     }
 
-    // ----- fish leaping into the boat -----
     if (this.leap) {
       const L = this.leap;
       L.t += dt;
@@ -688,7 +791,7 @@ class WaterScene {
       ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
       const img = typeof getFishImageSync === "function" ? getFishImageSync(L.species) : null;
       if (img) {
-        const maxDim = 58 * u;
+        const maxDim = 96 * u;
         const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
         const fw = ar >= 1 ? maxDim : maxDim * ar;
         const fh = ar >= 1 ? maxDim / ar : maxDim;
@@ -717,7 +820,6 @@ class WaterScene {
       }
     }
 
-    // ----- ripples -----
     for (let i = this.splashes.length - 1; i >= 0; i--) {
       const s = this.splashes[i];
       if (s.delay > 0) { s.delay -= dt; continue; }
@@ -734,7 +836,6 @@ class WaterScene {
       ctx.restore();
     }
 
-    // ----- droplets / sparkles -----
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const q = this.particles[i];
       q.life -= dt;
@@ -750,7 +851,6 @@ class WaterScene {
     }
     ctx.globalAlpha = 1;
 
-    // ----- floating text -----
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i];
       t.life -= dt;

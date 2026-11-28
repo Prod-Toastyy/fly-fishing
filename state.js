@@ -169,7 +169,9 @@ function createDefaultState() {
     cooler: [], // Array of { id, name, value, lengthIn, isShiny, rarity, emoji }
     upgrades,
     book,
+    company: { name: "", emblem: null },
     options: {
+      theme: "auto",
       musicVol: 0.35,
       sfxVol: 0.65,
       autoSellWhenFull: false,
@@ -241,6 +243,7 @@ function applyLoadedState(parsed) {
     ...parsed,
     upgrades: { ...fresh.upgrades, ...(parsed.upgrades || {}) },
     options: { ...fresh.options, ...(parsed.options || {}) },
+    company: { ...fresh.company, ...(parsed.company || {}) },
     cooler: Array.isArray(parsed.cooler) ? parsed.cooler : []
   };
 
