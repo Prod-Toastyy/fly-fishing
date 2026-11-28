@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fly Fishing — Cozy Idle & Cast</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Core data & state -->
+  <script defer src="zones.js"></script>
+  <script defer src="fish-data.js"></script>
+  <script defer src="state.js"></script>
+
+  <!-- Audio, water scene & cast timing dial -->
+  <script defer src="audio.js"></script>
+  <script defer src="water.js"></script>
+  <script defer src="cast.js"></script>
+
+  <!-- Collection book & main game loop -->
+  <script defer src="book.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body class="theme-pond">
+  <!-- Top HUD Bar -->
+  <header class="hud-bar" aria-label="Game Status">
+    <div class="hud-group hud-brand">
+      <span class="game-title">FLY FISHING</span>
+      <span id="zone-badge" class="pill pill-zone">Calm Pond</span>
+      <span id="boat-badge" class="pill pill-boat">Jon Boat Mk.I</span>
+    </div>
+
+    <div class="hud-stats">
+      <div class="stat-box" title="Available Cash">
+        <span class="stat-label">Cash</span>
+        <span id="hud-cash" class="stat-value">$0.00</span>
+      </div>
+      <div class="stat-box" title="Fish Currently Stored in Cooler">
+        <span class="stat-label">Cooler</span>
+        <span id="hud-cooler" class="stat-value">0 / 15</span>
+      </div>
+      <div class="stat-box" title="Active Bait Supply">
+        <span class="stat-label">Bait</span>
+        <span id="hud-bait" class="stat-value">25</span>
+      </div>
+      <div class="stat-box" title="Total Fish Caught This Run">
+        <span class="stat-label">Caught</span>
+        <span id="hud-caught" class="stat-value">0</span>
+      </div>
+      <div class="stat-box" title="Angler Mastery / Prestige Pearls">
+        <span class="stat-label">Pearls</span>
+        <span id="hud-pearls" class="stat-value">0</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btn-sell-all" class="btn btn-accent" type="button">Sell Cooler</button>
+      <button id="btn-open-book" class="btn btn-ghost" type="button">
+        Collection <span id="book-progress-pill" class="mini-badge">0%</span>
+      </button>
+      <button id="btn-open-travel" class="btn btn-ghost" type="button">Travel</button>
+      <button id="btn-toggle-mute" class="btn btn-icon" type="button" title="Toggle Audio">🔊</button>
+      <button id="btn-open-options" class="btn btn-icon" type="button" title="Save & Options">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Top-Third Live Water + Boat + Cast Dial Scene -->
+  <section id="scene-stage" class="scene-stage" aria-label="Fishing Scene">
+    <canvas id="water-canvas" class="water-canvas"></canvas>
+    <canvas id="scene-overlay" class="scene-overlay"></canvas>
+
+    <!-- Subtle Floating Status & Cast Timing Dial -->
+    <div class="scene-hud-top">
+      <div id="bite-status" class="status-banner">Hold Cast (or Space) to sweep the arc</div>
+      <div id="active-fish-banner" class="catch-toast hidden" aria-live="polite"></div>
+    </div>
+
+    <div id="catch-card" class="catch-card hidden" aria-live="polite"></div>
+
+    <div class="cast-dock">
+      <canvas id="cast-dial" width="240" height="130" class="cast-dial"></canvas>
+      <div class="cast-controls">
+        <button id="btn-cast-hold" class="btn btn-cast" type="button">
+          Hold to Cast
+        </button>
+        <button id="btn-reel-action" class="btn btn-reel hidden" type="button">
+          REEL IN!
+        </button>
+        <div id="cast-readout" class="cast-readout">Hold = pull back • Release on GREEN = long, fast cast</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cooler contents strip -->
+  <div id="cooler-strip" class="cooler-strip" aria-label="Cooler contents"></div>
+
+  <!-- Main Upgrade & Idle Progression Workspace -->
+  <main id="upgrades-main" class="upgrades-main">
+    <!-- Row 1: Rod, Reel, Line & Bait -->
+    <section class="row-panel" data-row="tackle">
+      <div class="row-header">
+        <h2>Tackle &amp; Bait</h2>
+        <span class="row-hint">Sharper casts, bigger catches &amp; consumable bait</span>
+      </div>
+      <div id="grid-tackle" class="module-grid"></div>
+    </section>
+
+    <!-- Row 2: Cooler, Boat & Travel Readiness -->
+    <section class="row-panel" data-row="vessel">
+      <div class="row-header">
+        <h2>Cooler &amp; Vessel</h2>
+        <span class="row-hint">Hold more fish before selling &amp; upgrade boats to unlock waters</span>
+      </div>
+      <div id="grid-vessel" class="module-grid"></div>
+    </section>
+
+    <!-- Row 3: Melvor-Style Idle Crew, Traps & Automation -->
+    <section class="row-panel" data-row="idle">
+      <div class="row-header">
+        <h2>Auto-Anglers &amp; Traps</h2>
+        <span class="row-hint">Passive bobbers, crab/fish traps &amp; deckhands running while you idle</span>
+      </div>
+      <div id="grid-idle" class="module-grid"></div>
+    </section>
+
+    <!-- Row 4: Timing Arc Tuning & R&D -->
+    <section class="row-panel" data-row="tuning">
+      <div class="row-header">
+        <h2>Cast Tuning &amp; R&amp;D</h2>
+        <span class="row-hint">Widen the green sliver, smooth needle speed &amp; boost rare/shiny odds</span>
+      </div>
+      <div id="grid-tuning" class="module-grid"></div>
+    </section>
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Modal: Collection Book -->
+  <div id="modal-book" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="book-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="book-title">Angler's Collection Book</h2>
+          <p id="book-summary" class="modal-sub">0 / 0 Species Discovered</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-book" type="button">✕</button>
+      </div>
+      <div id="book-zone-tabs" class="tab-strip"></div>
+      <div id="book-grid" class="book-grid"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Boat Travel & Zones -->
+  <div id="modal-travel" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="travel-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="travel-title">Set Sail — Waters &amp; Zones</h2>
+          <p class="modal-sub">Upgrade your boat tier to reach deeper waters and new fish</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-travel" type="button">✕</button>
+      </div>
+      <div id="travel-list" class="travel-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Options, Save Export/Import & Prestige -->
+  <div id="modal-options" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="options-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="options-title">Options &amp; Save Data</h2>
+          <p class="modal-sub">Local auto-save is active • Export backups anytime</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-options" type="button">✕</button>
+      </div>
+
+      <div class="option-block">
+        <label class="option-row">
+          <span>Music Volume</span>
+          <input id="opt-music-vol" type="range" min="0" max="100" value="35" />
+        </label>
+        <label class="option-row">
+          <span>SFX Volume</span>
+          <input id="opt-sfx-vol" type="range" min="0" max="100" value="65" />
+        </label>
+        <label class="option-row">
+          <span>Auto-Sell When Cooler Full</span>
+          <input id="opt-autosell" type="checkbox" />
+        </label>
+      </div>
+
+      <div class="option-actions">
+        <button id="btn-export-save" class="btn btn-ghost" type="button">Export Save JSON</button>
+        <button id="btn-import-save" class="btn btn-ghost" type="button">Import Save JSON</button>
+        <button id="btn-prestige-reset" class="btn btn-warn" type="button">Prestige for Pearls</button>
+        <button id="btn-hard-reset" class="btn btn-danger" type="button">Wipe Save</button>
+      </div>
+      <textarea id="save-io-box" class="save-io-box hidden" rows="5" placeholder="Paste save JSON here to import..."></textarea>
+    </div>
+  </div>
+</body>
+</html>
