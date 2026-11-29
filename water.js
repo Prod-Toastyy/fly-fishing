@@ -1,5 +1,3 @@
-/* water.js — WebGL Water + Vector Boats + Rod Wind-Up/Whip Cast + Flying Line + Splash + Fish Leap */
-
 const WATER_VERT_SRC = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
@@ -49,7 +47,7 @@ void main() {
 `;
 
 const ZONE_PALETTES = {
-  pond:  { top: [0.22, 0.56, 0.52], deep: [0.06, 0.22, 0.28], foam: [0.88, 0.98, 0.90] },
+  pier:  { top: [0.22, 0.56, 0.52], deep: [0.06, 0.22, 0.28], foam: [0.88, 0.98, 0.90] },
   lake:  { top: [0.20, 0.50, 0.74], deep: [0.05, 0.17, 0.34], foam: [0.86, 0.95, 1.00] },
   river: { top: [0.68, 0.43, 0.24], deep: [0.18, 0.14, 0.22], foam: [1.00, 0.88, 0.72] },
   coast: { top: [0.18, 0.64, 0.76], deep: [0.06, 0.22, 0.36], foam: [0.90, 0.99, 1.00] },
@@ -436,14 +434,14 @@ class WaterScene {
     return ft;
   }
 
-  render(nowMs, zoneId) {
+  render(nowMs, zoneId = "pier") {
     const timeSec = nowMs * 0.001;
     const dt = this.lastNow ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastNow) / 1000)) : 0.016;
     this.lastNow = nowMs;
 
     const w = this.glCanvas.width;
     const h = this.glCanvas.height;
-    const pal = ZONE_PALETTES[zoneId] || ZONE_PALETTES.pond;
+    const pal = ZONE_PALETTES[zoneId] || ZONE_PALETTES.pier;
 
     if (this.useWebGL && this.gl) {
       const gl = this.gl;
@@ -458,7 +456,7 @@ class WaterScene {
       this.renderCanvasFallback(w, h, timeSec, pal);
     }
 
-    this.renderForeground(w, h, timeSec, dt);
+    this.renderForeground(w, h, timeSec, dt, zoneId);
   }
 
   renderCanvasFallback(w, h, timeSec, pal) {
@@ -479,6 +477,88 @@ class WaterScene {
     waterGrad.addColorStop(1, `rgb(${Math.round(pal.deep[0] * 255)}, ${Math.round(pal.deep[1] * 255)}, ${Math.round(pal.deep[2] * 255)})`);
     ctx.fillStyle = waterGrad;
     ctx.fillRect(0, waterTopY, w, h - waterTopY);
+  }
+
+  drawZoneScenery(ctx, w, h, waterY, u, zoneId) {
+    const shoreY = waterY(0.08);
+    ctx.save();
+
+    if (zoneId === "pier") {
+      const baseX = w * 0.02;
+      const baseY = shoreY - 4 * u;
+
+      ctx.fillStyle = "#2b4c3b";
+      ctx.beginPath();
+      ctx.moveTo(0, h * WATERLINE + 14 * u);
+      ctx.quadraticCurveTo(w * 0.09, shoreY - 8 * u, w * 0.16, h * WATERLINE + 10 * u);
+      ctx.closePath();
+      ctx.fill();
+
+      const cw = 34 * u;
+      const ch = 22 * u;
+      const cx = baseX + 4 * u;
+      const cy = baseY - ch;
+      ctx.fillStyle = "#e9d8a6";
+      ctx.strokeStyle = "#5c3d28";
+      ctx.lineWidth = 1.6 * u;
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.strokeRect(cx, cy, cw, ch);
+
+      ctx.fillStyle = "#b5482b";
+      ctx.beginPath();
+      ctx.moveTo(cx - 4 * u, cy);
+      ctx.lineTo(cx + cw * 0.5, cy - 15 * u);
+      ctx.lineTo(cx + cw + 4 * u, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#6c4a32";
+      ctx.fillRect(cx + cw * 0.72, cy - 16 * u, 6 * u, 10 * u);
+
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(cx + 8 * u, cy + 7 * u, 7 * u, 7 * u);
+
+      const dockY = shoreY + 1 * u;
+      const dockW = w * 0.13;
+      ctx.fillStyle = "#7c4d2b";
+      ctx.fillRect(baseX, dockY, dockW, 5 * u);
+      ctx.fillStyle = "#56331b";
+      for (const px of [baseX + 12 * u, baseX + dockW * 0.55, baseX + dockW - 4 * u]) {
+        ctx.fillRect(px, dockY + 5 * u, 4 * u, 16 * u);
+      }
+    } else if (zoneId === "lake") {
+      ctx.fillStyle = "rgba(18, 44, 62, 0.55)";
+      for (let i = 0; i < 6; i++) {
+        const tx = w * (0.68 + i * 0.055);
+        const ty = shoreY;
+        const th = (18 + (i % 3) * 7) * u;
+        ctx.beginPath();
+        ctx.moveTo(tx - 11 * u, ty);
+        ctx.lineTo(tx, ty - th);
+        ctx.lineTo(tx + 11 * u, ty);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (zoneId === "river") {
+      ctx.fillStyle = "rgba(92, 64, 38, 0.5)";
+      for (let i = 0; i < 4; i++) {
+        const rx = w * (0.72 + i * 0.07);
+        const ry = shoreY + 2 * u;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, (12 + i * 3) * u, (6 + (i % 2) * 2) * u, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (zoneId === "coast") {
+      const lx = w * 0.84;
+      const ly = shoreY;
+      ctx.fillStyle = "rgba(255, 241, 214, 0.35)";
+      ctx.fillRect(lx - 4 * u, ly - 24 * u, 8 * u, 24 * u);
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(lx - 5 * u, ly - 28 * u, 10 * u, 4 * u);
+    }
+
+    ctx.restore();
   }
 
   updateRod(dt) {
@@ -516,12 +596,13 @@ class WaterScene {
     }
   }
 
-  renderForeground(w, h, timeSec, dt) {
+  renderForeground(w, h, timeSec, dt, zoneId = "pier") {
     const ctx = this.overlayCtx;
     ctx.clearRect(0, 0, w, h);
     const u = this.unit;
     const waterY = (xr) => h * WATERLINE - this.sampleWaveOffset(xr, timeSec) * h;
 
+    this.drawZoneScenery(ctx, w, h, waterY, u, zoneId);
     this.updateRod(dt);
 
     const br = this.boatRock;
@@ -536,8 +617,8 @@ class WaterScene {
     this.boatPos.y = boatY;
 
     const currentBoat = typeof getBoatByTier === "function"
-      ? getBoatByTier(typeof getUpgradeLevel === "function" ? getUpgradeLevel("boat_upgrade") : 1)
-      : { id: "jon_boat_1" };
+      ? getBoatByTier(typeof getCurrentBoatTier === "function" ? getCurrentBoatTier() : 1)
+      : { id: "boat_pier_skiff" };
     const vecBoat = VECTOR_BOATS[currentBoat.id] || VECTOR_BOATS.jon_boat_1;
     const boatW = vecBoat.w;
     const offX = boatW * vecBoat.anglerX;

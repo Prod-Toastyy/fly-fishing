@@ -6,12 +6,12 @@ const RARITY_CONFIG = {
 };
 
 const FISH_SPECIES = [
-  // Calm Pond
-  { id: "pond_bluegill",    name: "Sunlit Bluegill",    zone: "pond",  rarity: "common",    baseValue: 8,   minLen: 6,  maxLen: 12, weight: 42, bodyColor: "#4f8fc0", finColor: "#f2b84b", accentColor: "#24506e", shape: "round" },
-  { id: "pond_crappie",     name: "Speckled Crappie",   zone: "pond",  rarity: "common",    baseValue: 12,  minLen: 8,  maxLen: 15, weight: 30, bodyColor: "#b9c6a0", finColor: "#8fae6a", accentColor: "#4a5a3a", shape: "spotted" },
-  { id: "pond_bullfrog",    name: "Lilypad Bullfrog",   zone: "pond",  rarity: "uncommon",  baseValue: 24,  minLen: 5,  maxLen: 10, weight: 16, bodyColor: "#6fae4a", finColor: "#a6d36f", accentColor: "#2f5a22", shape: "round" },
-  { id: "pond_koi",         name: "Dusk Lantern Koi",   zone: "pond",  rarity: "rare",      baseValue: 65,  minLen: 14, maxLen: 26, weight: 9,  bodyColor: "#f28c38", finColor: "#fff1d6", accentColor: "#b4471f", shape: "spotted" },
-  { id: "pond_golden_carp", name: "Mirror Golden Carp", zone: "pond",  rarity: "legendary", baseValue: 180, minLen: 22, maxLen: 38, weight: 3,  bodyColor: "#f6c445", finColor: "#ffe9a0", accentColor: "#a8741a", shape: "round" },
+  // Home Pier
+  { id: "pier_bluegill",    name: "Dockside Bluegill",  zone: "pier",  rarity: "common",    baseValue: 8,   minLen: 6,  maxLen: 12, weight: 42, bodyColor: "#4f8fc0", finColor: "#f2b84b", accentColor: "#24506e", shape: "round" },
+  { id: "pier_crappie",     name: "Piling Crappie",     zone: "pier",  rarity: "common",    baseValue: 12,  minLen: 8,  maxLen: 15, weight: 30, bodyColor: "#b9c6a0", finColor: "#8fae6a", accentColor: "#4a5a3a", shape: "spotted" },
+  { id: "pier_bullfrog",    name: "Cottage Bullfrog",   zone: "pier",  rarity: "uncommon",  baseValue: 24,  minLen: 5,  maxLen: 10, weight: 16, bodyColor: "#6fae4a", finColor: "#a6d36f", accentColor: "#2f5a22", shape: "round" },
+  { id: "pier_koi",         name: "Lantern Pier Koi",   zone: "pier",  rarity: "rare",      baseValue: 65,  minLen: 14, maxLen: 26, weight: 9,  bodyColor: "#f28c38", finColor: "#fff1d6", accentColor: "#b4471f", shape: "spotted" },
+  { id: "pier_golden_carp", name: "Golden Dock Carp",   zone: "pier",  rarity: "legendary", baseValue: 180, minLen: 22, maxLen: 38, weight: 3,  bodyColor: "#f6c445", finColor: "#ffe9a0", accentColor: "#a8741a", shape: "round" },
 
   // Misty Lake
   { id: "lake_perch",       name: "Mist Yellow Perch",  zone: "lake",  rarity: "common",    baseValue: 18,  minLen: 7,  maxLen: 14, weight: 40, bodyColor: "#d9b64a", finColor: "#e8742f", accentColor: "#5a4a1a", shape: "striped" },
@@ -47,24 +47,14 @@ function getFishById(id) {
 }
 
 function getFishByZone(zoneId) {
-  const matches = FISH_SPECIES.filter((f) => f.zone === zoneId);
-  if (matches.length > 0) return matches;
-  if (zoneId === "pier") {
-    return FISH_SPECIES.filter((f) => f.zone === "pond");
-  }
-  return FISH_SPECIES;
+  return FISH_SPECIES.filter((f) => f.zone === zoneId);
 }
 
-/**
- * Rolls a fish for the active zone.
- * castQualityMult boosts higher rarities slightly (e.g. green band > yellow > orange > red).
- */
 function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shinyBoostMult = 1.0) {
   const pool = getFishByZone(zoneId);
   if (!pool || pool.length === 0) return null;
 
   const weighted = pool.map((fish) => {
-    const rarityObj = RARITY_CONFIG[fish.rarity] || RARITY_CONFIG.common;
     const isHigherRarity = fish.rarity !== "common";
     const qualityFactor = isHigherRarity ? (1 + (castQualityMult - 1) * 0.65) * rareBoostMult : 1.0;
     return {
@@ -106,8 +96,6 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
     value: Math.max(1, Math.round(rawValue * 100) / 100)
   };
 }
-
-/* Vector fish art: every species is drawn as inline SVG from its bodyColor / finColor / accentColor / shape. */
 
 function buildVectorFishSvg(species, { shiny = false, size = 64 } = {}) {
   const body = shiny ? "#ffd166" : (species.bodyColor || "#4ea8de");

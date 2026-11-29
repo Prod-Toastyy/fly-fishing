@@ -1,5 +1,3 @@
-/* zones.js — Fishing Zones, Boat Tiers & Zone Soundtrack Mapping */
-
 const BOAT_TIERS = [
   {
     id: "boat_pier_skiff",
@@ -54,20 +52,10 @@ const FISHING_ZONES = [
     name: "Home Pier",
     requiredBoatTier: 1,
     valueMult: 1.0,
-    biteIntervalSec: 3.5,
+    biteIntervalSec: 3.45,
     themeClass: "theme-pier",
     tracks: ["music/painted_sky.mp3", "music/chill.mp3"],
-    desc: "Cozy wooden pier pilings with calm dockside bites to start your run."
-  },
-  {
-    id: "pond",
-    name: "Calm Pond",
-    requiredBoatTier: 1,
-    valueMult: 1.25,
-    biteIntervalSec: 3.4,
-    themeClass: "theme-pond",
-    tracks: ["music/painted_sky.mp3", "music/chill.mp3"],
-    desc: "Quiet lily pads, warm dusk light, and easy panfish."
+    desc: "Cozy wooden pier beside a little cottage with calm dockside bites to start your run."
   },
   {
     id: "lake",
@@ -118,4 +106,3 @@ function getZoneById(zoneId) {
 function getBoatByTier(tier) {
   return BOAT_TIERS.find((b) => b.tier === tier) || BOAT_TIERS[0];
 }
-
