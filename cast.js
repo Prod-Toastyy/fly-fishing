@@ -20,20 +20,21 @@ class CastDial {
     this.lastResultTime = 0;
   }
 
-  getGreenHalfWidthDeg() {
-    const tuneLvl = getUpgradeLevel("green_band_tune");
-    // Starts forgiving/generous and widens further with Balanced Fly Weight
-    return Math.min(28, 12 + tuneLvl * 1.4);
+getGreenHalfWidthDeg() {
+    const pole = typeof getEquippedPole === "function" ? getEquippedPole() : null;
+    if (pole && typeof pole.greenWidth === "number") {
+      return Math.max(8, Math.min(28, pole.greenWidth * 90));
+    }
+    return 14;
   }
 
   getSweepSpeed() {
-    const tempoLvl = getUpgradeLevel("needle_tempo");
-    // Starts slow and cozy, speeding up as you upgrade Crisp Wrist Snap
-    const baseSpeed = 0.72; // arc sweeps per second
-    const speedMult = 1 + tempoLvl * 0.08;
-    return baseSpeed * speedMult;
+    const pole = typeof getEquippedPole === "function" ? getEquippedPole() : null;
+    if (pole && typeof pole.sweepSpeed === "number") {
+      return pole.sweepSpeed;
+    }
+    return 0.85;
   }
-
   startCharge() {
     if (this.isCharging) return;
     this.isCharging = true;

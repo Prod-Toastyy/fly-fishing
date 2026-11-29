@@ -2,13 +2,13 @@
 
 const BOAT_TIERS = [
   {
-    id: "jon_boat_1",
+    id: "boat_pier_skiff",
     tier: 1,
-    name: "Jon Boat Mk.I",
+    name: "Pier Skiff",
     baseCost: 0,
     costScale: 1.0,
     biteSpeedMult: 1.0,
-    desc: "Simple flat-bottom skiff for calm morning ponds."
+    desc: "Simple starter skiff tied right off the Home Pier."
   },
   {
     id: "skiff_2",
@@ -50,10 +50,20 @@ const BOAT_TIERS = [
 
 const FISHING_ZONES = [
   {
+    id: "pier",
+    name: "Home Pier",
+    requiredBoatTier: 1,
+    valueMult: 1.0,
+    biteIntervalSec: 3.5,
+    themeClass: "theme-pier",
+    tracks: ["music/painted_sky.mp3", "music/chill.mp3"],
+    desc: "Cozy wooden pier pilings with calm dockside bites to start your run."
+  },
+  {
     id: "pond",
     name: "Calm Pond",
     requiredBoatTier: 1,
-    valueMult: 1.0,
+    valueMult: 1.25,
     biteIntervalSec: 3.4,
     themeClass: "theme-pond",
     tracks: ["music/painted_sky.mp3", "music/chill.mp3"],
@@ -108,3 +118,4 @@ function getZoneById(zoneId) {
 function getBoatByTier(tier) {
   return BOAT_TIERS.find((b) => b.tier === tier) || BOAT_TIERS[0];
 }
+

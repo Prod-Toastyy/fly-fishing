@@ -1,4 +1,4 @@
-/* main.js — Core Game Loop, Cast/Reel Flow, Upgrades, Travel, Toasts & Save/Load */
+/* main.js — Core Game Loop, Cast/Reel Flow, Store & Research, Travel, Toasts & Save/Load */
 
 const FISHING_PHASE = {
   IDLE: "idle",
@@ -18,6 +18,7 @@ class FlyFishingGame {
     this.pendingBiteTimer = 0;
     this._coolerKey = "";
     this.passiveAccumulator = 0;
+    this.shopTab = "poles";
     this.lastFrameMs = performance.now();
     this.lastSaveMs = performance.now();
 
@@ -32,7 +33,6 @@ class FlyFishingGame {
     this.bookUI = new CollectionBookUI();
 
     ToastyyFX.init({ current: "fishing" });
-    preloadAllFishImages();
     this.bindUI();
     this.initState();
     this.company = new CompanyUI(this);
@@ -46,7 +46,7 @@ class FlyFishingGame {
     if (loaded) {
       const offlineCatches = computeOfflineProgress();
       if (offlineCatches > 0) {
-        this.showToast(`Welcome back! Auto-anglers & traps hauled ${offlineCatches} fish while away.`);
+        this.showToast(`Welcome back! Nets hauled ${offlineCatches} fish while away.`);
       }
     }
     this.applyZoneTheme(GameState.currentZone);
@@ -56,10 +56,10 @@ class FlyFishingGame {
 
   applyZoneTheme(zoneId) {
     const zone = getZoneById(zoneId);
-    document.body.classList.remove("theme-pond", "theme-lake", "theme-river", "theme-coast", "theme-ocean");
+    document.body.classList.remove("theme-pier", "theme-pond", "theme-lake", "theme-river", "theme-coast", "theme-ocean");
     document.body.classList.add(zone.themeClass);
     document.getElementById("zone-badge").textContent = zone.name;
-    document.getElementById("boat-badge").textContent = getBoatByTier(getUpgradeLevel("boat_upgrade")).name;
+    document.getElementById("boat-badge").textContent = getBoatByTier(getCurrentBoatTier()).name;
     sound.playZoneMusic(zoneId);
   }
 
@@ -187,7 +187,7 @@ class FlyFishingGame {
       }
       if (this.phase !== FISHING_PHASE.IDLE) return;
 
-      const cap = getCoolerCapacity(getUpgradeLevel("cooler_tier"));
+      const cap = getCoolerCapacity();
       if (GameState.cooler.length >= cap && !GameState.options.autoSellWhenFull) {
         this.showToast("Cooler is full! Sell your fish first.");
         return;
@@ -223,7 +223,6 @@ class FlyFishingGame {
       if (e.code !== "Space" || e.repeat) return;
       if (document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
       if (modalOpen()) return;
-      // stop a focused button (e.g. Sell Cooler) from also "clicking" when you hit Space
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       startHold(e);
     });
@@ -231,6 +230,16 @@ class FlyFishingGame {
       if (e.code !== "Space") return;
       if (document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
       endHold(e);
+    });
+
+    document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.shopTab = btn.getAttribute("data-shop-tab");
+        document.querySelectorAll("[data-shop-tab]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        this.renderShop();
+      });
     });
 
     document.getElementById("btn-sell-all").addEventListener("click", () => this.sellCooler());
@@ -340,15 +349,13 @@ class FlyFishingGame {
   handleCastReleased(band, quality = 0.5) {
     this.activeCastBand = band || CAST_BANDS[3];
     const zone = getZoneById(GameState.currentZone);
-    const boat = getBoatByTier(getUpgradeLevel("boat_upgrade"));
-    const reelLvl = getUpgradeLevel("reel_tier");
+    const boat = getBoatByTier(getCurrentBoatTier());
+    const pole = getEquippedPole();
 
-    const baseWait = zone.biteIntervalSec / boat.biteSpeedMult;
-    const reelReduction = Math.max(0.55, 1 - reelLvl * 0.015);
-    this.pendingBiteTimer = Math.max(0.45, baseWait * this.activeCastBand.biteWaitMult * reelReduction);
+    const baseWait = zone.biteIntervalSec / ((boat.biteSpeedMult || 1.0) * (pole.biteSpeedMult || 1.0));
+    this.pendingBiteTimer = Math.max(0.45, baseWait * this.activeCastBand.biteWaitMult);
     this.biteWindowSec = 3.2;
 
-    // Rod whips forward now; the bite timer only starts once the lure actually lands.
     this.phase = FISHING_PHASE.CASTING;
     sound.playSfx("swoosh", { power: quality });
     this.waterScene.startCast(quality, this.activeCastBand, (q, ft) => this.onCastLanded(q, ft));
@@ -371,14 +378,14 @@ class FlyFishingGame {
   }
 
   triggerBite() {
-    const rareBoost = 1 + getUpgradeLevel("lure_craft") * 0.1;
-    const shinyBoost = 1 + getUpgradeLevel("lure_craft") * 0.1;
+    const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
     this.hookedCatch = rollFishCatch(
       GameState.currentZone,
       this.activeCastBand.valueMult,
       rareBoost,
-      shinyBoost
+      rareBoost
     );
+    if (!this.hookedCatch) return;
     this.phase = FISHING_PHASE.BITING;
     this.biteWindowSec = 3.0;
     this.waterScene.setBobber(true, true);
@@ -390,20 +397,22 @@ class FlyFishingGame {
 
   reelInHookedFish() {
     if (!this.hookedCatch) return;
-    const rodMult = 1 + getUpgradeLevel("rod_tier") * 0.12;
-    const reelSizeMult = 1 + getUpgradeLevel("reel_tier") * 0.04;
-    const crewMult = 1 + getUpgradeLevel("deckhand_crew") * 0.08;
+    const pole = getEquippedPole();
+    const poleMult = pole.valueMult || 1.0;
+    const sellMult = getSellMultiplier();
     const pearlMult = 1 + GameState.pearls * 0.05;
-    const baitBonus = GameState.bait > 0 ? 1.15 : 1.0;
+    const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
+      ? GameState.activeBaitBonus.valueBonus
+      : 1.0;
 
     if (GameState.bait > 0) {
       GameState.bait -= 1;
     }
 
-    const finalLen = Number((this.hookedCatch.lengthIn * reelSizeMult).toFixed(1));
+    const finalLen = Number(this.hookedCatch.lengthIn.toFixed(1));
     const finalVal = Math.max(
       1,
-      Math.round(this.hookedCatch.value * rodMult * crewMult * pearlMult * baitBonus * 100) / 100
+      Math.round(this.hookedCatch.value * poleMult * sellMult * pearlMult * baitBonus * 100) / 100
     );
 
     const catchRecord = {
@@ -412,11 +421,10 @@ class FlyFishingGame {
       value: finalVal,
       lengthIn: finalLen,
       isShiny: this.hookedCatch.isShiny,
-      rarity: this.hookedCatch.species.rarity,
-      emoji: this.hookedCatch.species.emoji
+      rarity: this.hookedCatch.species.rarity
     };
 
-    const cap = getCoolerCapacity(getUpgradeLevel("cooler_tier"));
+    const cap = getCoolerCapacity();
     if (GameState.cooler.length < cap) {
       GameState.cooler.push(catchRecord);
     } else if (GameState.options.autoSellWhenFull) {
@@ -449,8 +457,8 @@ class FlyFishingGame {
       this.showToast("Your cooler is empty.");
       return;
     }
-    const crewMult = 1 + getUpgradeLevel("deckhand_crew") * 0.08;
-    const total = GameState.cooler.reduce((sum, item) => sum + item.value, 0) * crewMult;
+    const sellMult = getSellMultiplier();
+    const total = GameState.cooler.reduce((sum, item) => sum + item.value, 0) * sellMult;
     const count = GameState.cooler.length;
     GameState.cash = Math.round((GameState.cash + total) * 100) / 100;
     GameState.cooler = [];
@@ -459,48 +467,69 @@ class FlyFishingGame {
     this.renderAll();
   }
 
-  buyUpgrade(def) {
-    const lvl = getUpgradeLevel(def.id);
-    if (lvl >= def.maxLevel) return;
+  buyShopItem(item) {
+    if (!isShopItemUnlocked(item)) return;
+    if (GameState.cash < item.cost) return;
 
-    const cost = getUpgradeCost(def);
-    if (GameState.cash < cost) return;
-
-    GameState.cash = Math.round((GameState.cash - cost) * 100) / 100;
-
-    if (def.isConsumable) {
-      GameState.bait += def.baitGain || 25;
-    } else {
-      GameState.upgrades[def.id] = lvl + 1;
+    const owned = isShopItemOwned(item);
+    if (item.category !== "baits" && owned) {
+      if (item.category === "poles") {
+        GameState.equippedPole = item.id;
+        this.showToast(`Equipped ${item.name}.`);
+        this.renderAll();
+      }
+      return;
     }
 
-    if (def.isBoatTier) {
-      const newTier = getUpgradeLevel("boat_upgrade");
-      for (const z of FISHING_ZONES) {
-        if (z.requiredBoatTier <= newTier && !GameState.unlockedZones.includes(z.id)) {
-          GameState.unlockedZones.push(z.id);
-        }
+    GameState.cash = Math.round((GameState.cash - item.cost) * 100) / 100;
+
+    if (item.category === "baits") {
+      GameState.bait += item.baitGain || 25;
+      GameState.activeBaitBonus = {
+        valueBonus: item.valueBonus || 1.15,
+        rareMult: item.rareMult || 1.0
+      };
+      this.showToast(`Stocked ${item.name}!`);
+    } else {
+      if (!GameState.ownedItems.includes(item.id)) {
+        GameState.ownedItems.push(item.id);
       }
-      this.showToast(`Upgraded to ${getBoatByTier(newTier).name}! New waters unlocked.`);
+      if (item.category === "poles") {
+        GameState.equippedPole = item.id;
+      }
+      if (item.category === "boats") {
+        const newTier = getCurrentBoatTier();
+        for (const z of FISHING_ZONES) {
+          if (z.requiredBoatTier <= newTier && !GameState.unlockedZones.includes(z.id)) {
+            GameState.unlockedZones.push(z.id);
+          }
+        }
+        this.showToast(`Bought ${item.name}! New waters unlocked.`);
+      } else {
+        this.showToast(`Purchased ${item.name}!`);
+      }
     }
 
     sound.playSfx("upgrade");
     this.renderAll();
   }
 
-  sellUpgradeLevel(def) {
-    const refund = getSellPriceForUpgrade(def);
-    if (refund <= 0) return;
-    GameState.upgrades[def.id] -= 1;
-    GameState.cash = Math.round((GameState.cash + refund) * 100) / 100;
-    sound.playSfx("sell");
+  buyResearch(res) {
+    if (isResearched(res.id)) return;
+    if (res.prereq && !isResearched(res.prereq)) return;
+    if (GameState.cash < res.cost) return;
+
+    GameState.cash = Math.round((GameState.cash - res.cost) * 100) / 100;
+    GameState.researched.push(res.id);
+    sound.playSfx("upgrade");
+    this.showToast(`Researched ${res.name}! Check the Store.`);
     this.renderAll();
   }
 
   openTravelModal() {
     const listEl = document.getElementById("travel-list");
     listEl.innerHTML = "";
-    const boatTier = getUpgradeLevel("boat_upgrade");
+    const boatTier = getCurrentBoatTier();
 
     for (const zone of FISHING_ZONES) {
       const unlocked = boatTier >= zone.requiredBoatTier || GameState.unlockedZones.includes(zone.id);
@@ -577,119 +606,121 @@ class FlyFishingGame {
   }
 
   renderHud() {
-    const cap = getCoolerCapacity(getUpgradeLevel("cooler_tier"));
+    const cap = getCoolerCapacity();
     document.getElementById("hud-cash").textContent = `$${GameState.cash.toFixed(2)}`;
     document.getElementById("hud-cooler").textContent = `${GameState.cooler.length} / ${cap}`;
     document.getElementById("hud-bait").textContent = `${GameState.bait}`;
     document.getElementById("hud-caught").textContent = `${GameState.totalCaughtRun}`;
     document.getElementById("hud-pearls").textContent = `${GameState.pearls}`;
-    document.getElementById("boat-badge").textContent = getBoatByTier(getUpgradeLevel("boat_upgrade")).name;
+    document.getElementById("boat-badge").textContent = getBoatByTier(getCurrentBoatTier()).name;
     this.renderCoolerStrip();
   }
 
-  createUpgradeIcon(def) {
-    const folder = def.isConsumable ? "bait" : "gear";
-    const img = document.createElement("img");
-    img.alt = def.name;
-    img.style.width = "36px";
-    img.style.height = "36px";
-    img.style.objectFit = "contain";
-    img.style.borderRadius = "7px";
-    img.style.flexShrink = "0";
-    const cached = getArtUrlSync(folder, def.id);
-    if (cached) {
-      img.src = cached;
-    } else if (cached === null) {
-      img.style.display = "none";
-    } else {
-      img.style.display = "none";
-      findArtUrl(folder, def.id).then((url) => {
-        if (url) { img.src = url; img.style.display = ""; } else { img.remove(); }
-      });
-    }
-    return img;
-  }
+  renderShop() {
+    const grid = document.getElementById("grid-shop");
+    if (!grid) return;
+    grid.innerHTML = "";
 
-  renderUpgrades() {
-    const grids = {
-      tackle: document.getElementById("grid-tackle"),
-      vessel: document.getElementById("grid-vessel"),
-      idle: document.getElementById("grid-idle"),
-      tuning: document.getElementById("grid-tuning")
-    };
-    Object.values(grids).forEach((g) => (g.innerHTML = ""));
+    const items = SHOP_CATALOG.filter((it) => it.category === this.shopTab && isShopItemUnlocked(it));
 
-    for (const def of UPGRADE_CATALOG) {
-      const targetGrid = grids[def.row];
-      if (!targetGrid) continue;
-
-      const lvl = getUpgradeLevel(def.id);
-      const isMax = lvl >= def.maxLevel;
-      const cost = getUpgradeCost(def);
-      const canAfford = !isMax && GameState.cash >= cost;
-      const refund = getSellPriceForUpgrade(def);
+    for (const item of items) {
+      const owned = isShopItemOwned(item);
+      const equipped = item.category === "poles" && GameState.equippedPole === item.id;
+      const canAfford = !owned && GameState.cash >= item.cost;
 
       const card = document.createElement("div");
       card.className = "module-card";
 
       const top = document.createElement("div");
       top.className = "module-top";
-
-      const leftWrap = document.createElement("div");
-      leftWrap.style.display = "flex";
-      leftWrap.style.alignItems = "flex-start";
-      leftWrap.style.gap = "9px";
-
-      const icon = this.createUpgradeIcon(def);
-      const textWrap = document.createElement("div");
-      textWrap.innerHTML = `<h3 class="module-name">${def.name}</h3><p class="module-desc">${def.desc}</p>`;
-
-      leftWrap.appendChild(icon);
-      leftWrap.appendChild(textWrap);
-
-      const badge = document.createElement("span");
-      badge.className = "tier-badge";
-      badge.textContent = def.isConsumable ? "Stock" : `Lv.${lvl}`;
-
-      top.appendChild(leftWrap);
-      top.appendChild(badge);
+      top.innerHTML =
+        `<div><h3 class="module-name">${item.name}</h3><p class="module-desc">${item.desc}</p></div>` +
+        `<span class="tier-badge">${equipped ? "Equipped" : owned ? "Owned" : `$${item.cost}`}</span>`;
 
       const meta = document.createElement("div");
       meta.className = "module-meta";
-      meta.innerHTML =
-        `<span>${def.effectLabel(lvl)}</span>` +
-        `<span>${isMax ? "MAX" : `Cost: $${cost.toLocaleString()}`}</span>`;
+      let statText = "";
+      if (item.category === "poles") statText = `${item.valueMult}x Value • ${item.biteSpeedMult}x Bite`;
+      else if (item.category === "baits") statText = `+${item.baitGain} Bait • ${item.valueBonus}x Val`;
+      else if (item.category === "boats") statText = `Boat Tier ${item.boatTier}`;
+      else if (item.category === "docks") statText = item.coolerBonus ? `+${item.coolerBonus} Cooler` : "Dock Upgrade";
+      else if (item.category === "nets") statText = `${item.passiveRate} fish/sec`;
+      meta.innerHTML = `<span>${statText}</span><span>${owned ? "Ready" : `Cost: $${item.cost}`}</span>`;
 
       const actions = document.createElement("div");
       actions.className = "module-actions";
 
-      const buyBtn = document.createElement("button");
-      buyBtn.type = "button";
-      buyBtn.className = "btn btn-accent btn-buy";
-      buyBtn.textContent = isMax ? "Maxed" : `Buy ($${cost.toLocaleString()})`;
-      buyBtn.disabled = !canAfford;
-      buyBtn.addEventListener("click", () => this.buyUpgrade(def));
-      actions.appendChild(buyBtn);
-
-      if (refund > 0) {
-        const sellBtn = document.createElement("button");
-        sellBtn.type = "button";
-        sellBtn.className = "btn btn-ghost";
-        sellBtn.textContent = `Sell +$${refund}`;
-        sellBtn.addEventListener("click", () => this.sellUpgradeLevel(def));
-        actions.appendChild(sellBtn);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-accent btn-buy";
+      if (item.category === "poles" && owned) {
+        btn.textContent = equipped ? "Equipped" : "Equip Pole";
+        btn.disabled = equipped;
+      } else if (owned) {
+        btn.textContent = "Owned";
+        btn.disabled = true;
+      } else {
+        btn.textContent = `Buy ($${item.cost})`;
+        btn.disabled = !canAfford;
       }
+      btn.addEventListener("click", () => this.buyShopItem(item));
+      actions.appendChild(btn);
 
       card.appendChild(top);
       card.appendChild(meta);
       card.appendChild(actions);
-      targetGrid.appendChild(card);
+      grid.appendChild(card);
+    }
+  }
+
+  renderResearch() {
+    const grid = document.getElementById("grid-research");
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    for (const res of RESEARCH_CATALOG) {
+      const done = isResearched(res.id);
+      const prereqMet = !res.prereq || isResearched(res.prereq);
+      const canAfford = !done && prereqMet && GameState.cash >= res.cost;
+      const prereqObj = res.prereq ? RESEARCH_CATALOG.find((r) => r.id === res.prereq) : null;
+
+      const card = document.createElement("div");
+      card.className = "module-card";
+
+      const top = document.createElement("div");
+      top.className = "module-top";
+      top.innerHTML =
+        `<div><h3 class="module-name">${res.name}</h3><p class="module-desc">${res.desc}</p></div>` +
+        `<span class="tier-badge">${done ? "Unlocked" : `$${res.cost}`}</span>`;
+
+      const meta = document.createElement("div");
+      meta.className = "module-meta";
+      meta.innerHTML =
+        `<span>${prereqObj ? `Req: ${prereqObj.name}` : "No prereq"}</span>` +
+        `<span>${done ? "Complete" : `Cost: $${res.cost}`}</span>`;
+
+      const actions = document.createElement("div");
+      actions.className = "module-actions";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-accent btn-buy";
+      btn.textContent = done ? "Researched" : !prereqMet ? "Locked" : `Research ($${res.cost})`;
+      btn.disabled = !canAfford;
+      btn.addEventListener("click", () => this.buyResearch(res));
+      actions.appendChild(btn);
+
+      card.appendChild(top);
+      card.appendChild(meta);
+      card.appendChild(actions);
+      grid.appendChild(card);
     }
   }
 
   renderAll() {
     this.renderHud();
-    this.renderUpgrades();
+    this.renderShop();
+    this.renderResearch();
     this.updateCastButtons();
     this.bookUI.updateHudPill();
   }
@@ -714,7 +745,8 @@ class FlyFishingGame {
     const rate = getPassiveFishPerSec();
     if (rate > 0) {
       this.passiveAccumulator += rate * dtSec;
-      const cap = getCoolerCapacity(getUpgradeLevel("cooler_tier"));
+      const cap = getCoolerCapacity();
+      const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
 
       while (this.passiveAccumulator >= 1) {
         this.passiveAccumulator -= 1;
@@ -724,22 +756,16 @@ class FlyFishingGame {
         if (GameState.bait > 0) {
           GameState.bait -= 1;
         }
-        const roll = rollFishCatch(
-          GameState.currentZone,
-          1.0,
-          1 + getUpgradeLevel("lure_craft") * 0.1,
-          1 + getUpgradeLevel("lure_craft") * 0.1
-        );
-        const crewMult = 1 + getUpgradeLevel("deckhand_crew") * 0.08;
-        const val = Math.max(1, Math.round(roll.value * crewMult * 100) / 100);
+        const roll = rollFishCatch(GameState.currentZone, 1.0, rareBoost, rareBoost);
+        if (!roll) continue;
+        const val = Math.max(1, Math.round(roll.value * 100) / 100);
         const item = {
           id: roll.species.id,
           name: roll.species.name,
           value: val,
           lengthIn: roll.lengthIn,
           isShiny: roll.isShiny,
-          rarity: roll.species.rarity,
-          emoji: roll.species.emoji
+          rarity: roll.species.rarity
         };
 
         if (GameState.cooler.length < cap) {

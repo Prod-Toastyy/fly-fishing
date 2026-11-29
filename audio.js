@@ -15,6 +15,7 @@ class SoundManager {
     this.currentZoneId = null;
     this.audioCtx = null;
     this.noiseBuf = null;
+    this.pausedForTab = false;
 
     this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade"];
     this.aliases = {
@@ -23,6 +24,27 @@ class SoundManager {
     };
     this.files = {};
     this.probeSfxFiles();
+    this.bindTabVisibility();
+  }
+
+  /* Pause music when the tab is hidden, resume when it comes back (unless muted). */
+  bindTabVisibility() {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (!this.bgm.paused) {
+          this.bgm.pause();
+          this.pausedForTab = true;
+        }
+        if (this.audioCtx && this.audioCtx.state === "running") this.audioCtx.suspend().catch(() => {});
+      } else {
+        if (this.audioCtx && this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
+        if (this.pausedForTab) {
+          this.pausedForTab = false;
+          this.applyVolumes();
+          if (!GameState.options.muted && this.currentTrack) this.bgm.play().catch(() => {});
+        }
+      }
+    });
   }
 
   probeSfxFiles() {
@@ -82,13 +104,15 @@ class SoundManager {
     }
     this.applyVolumes();
 
-    if (!GameState.options.muted) {
+    if (document.hidden) {
+      this.pausedForTab = true; // zone changed while away: start on return
+    } else if (!GameState.options.muted) {
       this.bgm.play().catch(() => {});
     }
   }
 
   playSfx(slot, opts = {}) {
-    if (GameState.options.muted) return;
+    if (GameState.options.muted || document.hidden) return;
     const vol = Math.max(0, Math.min(1, GameState.options.sfxVol));
     if (vol <= 0.005) return;
 

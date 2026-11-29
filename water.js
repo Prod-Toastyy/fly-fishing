@@ -789,18 +789,13 @@ class WaterScene {
       ctx.scale(sc, sc);
       ctx.shadowColor = L.isShiny ? "rgba(246,189,96,0.95)" : L.color;
       ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
-      const img = typeof getFishImageSync === "function" ? getFishImageSync(L.species) : null;
-      if (img) {
+      const img = getFishImageSync(L.species);
+      if (img && img.complete && img.naturalWidth > 0) {
         const maxDim = 96 * u;
         const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
         const fw = ar >= 1 ? maxDim : maxDim * ar;
         const fh = ar >= 1 ? maxDim / ar : maxDim;
         ctx.drawImage(img, -fw / 2, -fh / 2, fw, fh);
-      } else {
-        ctx.font = `${38 * u}px serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(L.species.emoji, 0, 0);
       }
       ctx.restore();
 

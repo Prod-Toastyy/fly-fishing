@@ -1,152 +1,233 @@
-/* state.js — GameState, Upgrade Catalog, Save/Load & Offline Progress */
+const SAVE_KEY = "flyfishing_save_v2";
 
-const SAVE_KEY = "flyfishing_save_v1";
-
-const UPGRADE_CATALOG = [
-  // Row 1: Tackle & Bait
+const POLE_CATALOG = [
   {
-    id: "rod_tier",
-    row: "tackle",
-    name: "Fiberglass Rod",
-    desc: "Increases catch value and improves base cast responsiveness.",
-    baseCost: 15,
-    costMult: 1.58,
-    maxLevel: 50,
-    effectLabel: (lvl) => `+${(lvl * 12).toFixed(0)}% catch value`
+    id: "pole_cane",
+    category: "poles",
+    name: "Cane Starter Pole",
+    desc: "Simple bamboo cane rod for learning the cast arc.",
+    cost: 0,
+    valueMult: 1.0,
+    biteSpeedMult: 1.0,
+    greenStart: 0.72,
+    greenWidth: 0.14,
+    sweepSpeed: 0.85,
+    reqResearch: null
   },
   {
-    id: "reel_tier",
-    row: "tackle",
-    name: "Smooth Drag Reel",
-    desc: "Reels in catches faster and adds a small bonus to fish length.",
-    baseCost: 25,
-    costMult: 1.62,
-    maxLevel: 50,
-    effectLabel: (lvl) => `+${(lvl * 4).toFixed(0)}% size & reel speed`
+    id: "pole_fiberglass",
+    category: "poles",
+    name: "Fiberglass Caster",
+    desc: "Livelier flex with a wider sweet spot and brisker sweep.",
+    cost: 45,
+    valueMult: 1.25,
+    biteSpeedMult: 1.12,
+    greenStart: 0.69,
+    greenWidth: 0.17,
+    sweepSpeed: 0.96,
+    reqResearch: null
   },
   {
-    id: "bait_pack_25",
-    row: "tackle",
-    name: "Bait Tin (+25)",
-    desc: "Adds 25 bait charges. Active casts & auto-anglers consume bait for bonus value.",
-    baseCost: 10,
-    costMult: 1.18,
-    maxLevel: 9999,
-    isConsumable: true,
-    baitGain: 25,
-    effectLabel: () => "+25 bait charges"
+    id: "pole_graphite",
+    category: "poles",
+    name: "Graphite Pro Rod",
+    desc: "Crisp graphite blank with a generous green band and fast snap.",
+    cost: 220,
+    valueMult: 1.65,
+    biteSpeedMult: 1.28,
+    greenStart: 0.66,
+    greenWidth: 0.20,
+    sweepSpeed: 1.1,
+    reqResearch: "res_carbon_tackle"
   },
   {
-    id: "bait_bucket_100",
-    row: "tackle",
-    name: "Livewell Bucket (+100)",
-    desc: "Bulk bait restock for longer idle stretches and multi-boat runs.",
-    baseCost: 36,
-    costMult: 1.24,
-    maxLevel: 9999,
-    isConsumable: true,
-    baitGain: 100,
-    effectLabel: () => "+100 bait charges"
-  },
-
-  // Row 2: Cooler & Vessel
-  {
-    id: "cooler_tier",
-    row: "vessel",
-    name: "Insulated Cooler",
-    desc: "Expands cooler capacity so you can stack bigger hauls before selling.",
-    baseCost: 30,
-    costMult: 1.55,
-    maxLevel: 60,
-    effectLabel: (lvl) => `${getCoolerCapacity(lvl)} fish capacity`
-  },
-  {
-    id: "boat_upgrade",
-    row: "vessel",
-    name: "Hull & Motor Upgrade",
-    desc: "Advances your Boat Tier to unlock new zones and faster bite rates.",
-    baseCost: 120,
-    costMult: 3.4,
-    maxLevel: BOAT_TIERS.length,
-    isBoatTier: true,
-    effectLabel: (lvl) => `Tier ${lvl}: ${getBoatByTier(lvl).name}`
-  },
-
-  // Row 3: Melvor-Style Auto-Anglers & Traps
-  {
-    id: "bobber_buddy",
-    row: "idle",
-    name: "Lazy Bobber Line",
-    desc: "An extra rigged line that periodically lands fish on its own.",
-    baseCost: 45,
-    costMult: 1.52,
-    maxLevel: 50,
-    effectLabel: (lvl) => `${(lvl * 0.25).toFixed(2)} fish/sec`
-  },
-  {
-    id: "wire_trap",
-    row: "idle",
-    name: "Woven Fish Trap",
-    desc: "Sits near the hull collecting steady catches even while you step away.",
-    baseCost: 140,
-    costMult: 1.6,
-    maxLevel: 50,
-    effectLabel: (lvl) => `${(lvl * 0.45).toFixed(2)} fish/sec`
-  },
-  {
-    id: "deckhand_crew",
-    row: "idle",
-    name: "Cozy Deckhand",
-    desc: "Helps haul and prep catches, boosting passive yield and cooler sell value.",
-    baseCost: 380,
-    costMult: 1.68,
-    maxLevel: 40,
-    effectLabel: (lvl) => `+${(lvl * 8).toFixed(0)}% passive & sell value`
-  },
-
-  // Row 4: Cast Timing Dial Tuning & R&D
-  {
-    id: "green_band_tune",
-    row: "tuning",
-    name: "Balanced Fly Weight",
-    desc: "Widens the sweet green sliver on the cast timing arc.",
-    baseCost: 50,
-    costMult: 1.65,
-    maxLevel: 20,
-    effectLabel: (lvl) => `+${(lvl * 1.4).toFixed(1)}° green arc`
-  },
-  {
-    id: "needle_tempo",
-    row: "tuning",
-    name: "Crisp Wrist Snap",
-    desc: "Increases needle sweep speed—start slow and friendly, then pick up tempo.",
-    baseCost: 65,
-    costMult: 1.55,
-    maxLevel: 20,
-    effectLabel: (lvl) => `${(1 + lvl * 0.08).toFixed(2)}x sweep speed`
-  },
-  {
-    id: "lure_craft",
-    row: "tuning",
-    name: "Hand-Tied Sparkle Fly",
-    desc: "Raises odds of Uncommon, Rare, Legendary, and Shiny catches.",
-    baseCost: 110,
-    costMult: 1.72,
-    maxLevel: 25,
-    effectLabel: (lvl) => `+${(lvl * 10).toFixed(0)}% rare & shiny odds`
+    id: "pole_tidebreaker",
+    category: "poles",
+    name: "Tidebreaker Custom",
+    desc: "High-end coastal & offshore rod built for big payouts and tight timing.",
+    cost: 950,
+    valueMult: 2.35,
+    biteSpeedMult: 1.5,
+    greenStart: 0.63,
+    greenWidth: 0.23,
+    sweepSpeed: 1.24,
+    reqResearch: "res_offshore_gear"
   }
 ];
 
-function getCoolerCapacity(coolerLevel = 0) {
-  return 15 + coolerLevel * 10;
+const BAIT_CATALOG = [
+  {
+    id: "bait_tin_25",
+    category: "baits",
+    name: "Bait Tin (+25)",
+    desc: "Adds 25 bait charges for active casts and net runs.",
+    cost: 10,
+    baitGain: 25,
+    valueBonus: 1.15,
+    rareMult: 1.0,
+    reqResearch: null
+  },
+  {
+    id: "bait_bucket_100",
+    category: "baits",
+    name: "Livewell Bucket (+100)",
+    desc: "Bulk bait restock for longer sessions and net hauling.",
+    cost: 36,
+    baitGain: 100,
+    valueBonus: 1.2,
+    rareMult: 1.1,
+    reqResearch: "res_bait_chum"
+  },
+  {
+    id: "bait_lure_pack",
+    category: "baits",
+    name: "Sparkle Spoon Pack (+50)",
+    desc: "50 flash lures that boost catch value and rare/shiny odds.",
+    cost: 95,
+    baitGain: 50,
+    valueBonus: 1.35,
+    rareMult: 1.35,
+    reqResearch: "res_bait_chum"
+  }
+];
+
+const DOCK_CATALOG = [
+  {
+    id: "dock_lantern",
+    category: "docks",
+    name: "Pier Lantern & Stringers",
+    desc: "Adds +10 cooler space and keeps catches fresh longer.",
+    cost: 55,
+    coolerBonus: 10,
+    sellMult: 1.0,
+    reqResearch: null
+  },
+  {
+    id: "dock_fish_house",
+    category: "docks",
+    name: "Dockside Ice Chest",
+    desc: "Adds +20 cooler capacity and +10% cooler sale value.",
+    cost: 260,
+    coolerBonus: 20,
+    sellMult: 1.1,
+    reqResearch: "res_dock_expansion"
+  },
+  {
+    id: "dock_market_slip",
+    category: "docks",
+    name: "Angler's Market Slip",
+    desc: "Adds +35 cooler capacity and +20% cooler sale value.",
+    cost: 1100,
+    coolerBonus: 35,
+    sellMult: 1.2,
+    reqResearch: "res_dock_expansion"
+  }
+];
+
+const NET_CATALOG = [
+  {
+    id: "net_hand_dip",
+    category: "nets",
+    name: "Hand Dip Net",
+    desc: "Passive drift net that hauls 0.25 fish/sec while you play or idle.",
+    cost: 75,
+    passiveRate: 0.25,
+    reqResearch: "res_drift_nets"
+  },
+  {
+    id: "net_fyke_trap",
+    category: "nets",
+    name: "Fyke Hoop Net",
+    desc: "Anchored hoop net hauling 0.60 fish/sec automatically.",
+    cost: 340,
+    passiveRate: 0.6,
+    reqResearch: "res_drift_nets"
+  },
+  {
+    id: "net_trawl_rig",
+    category: "nets",
+    name: "Twin Trawl Net",
+    desc: "Heavy net rig hauling 1.35 fish/sec for serious AFK hauls.",
+    cost: 1450,
+    passiveRate: 1.35,
+    reqResearch: "res_offshore_gear"
+  }
+];
+
+const RESEARCH_CATALOG = [
+  {
+    id: "res_drift_nets",
+    name: "Drift Net Rigging",
+    desc: "Unlocks passive fishing nets in the Store for AFK catching.",
+    cost: 50,
+    prereq: null
+  },
+  {
+    id: "res_bait_chum",
+    name: "Chum & Lure Lab",
+    desc: "Unlocks bulk bait buckets and rare-boosting sparkle lures.",
+    cost: 85,
+    prereq: null
+  },
+  {
+    id: "res_carbon_tackle",
+    name: "Composite Rod Craft",
+    desc: "Unlocks Graphite Pro Rod and mid-tier boat hulls in the Store.",
+    cost: 180,
+    prereq: "res_drift_nets"
+  },
+  {
+    id: "res_dock_expansion",
+    name: "Pier & Icehouse Permits",
+    desc: "Unlocks larger dock ice chests and market sell bonuses.",
+    cost: 240,
+    prereq: "res_bait_chum"
+  },
+  {
+    id: "res_offshore_gear",
+    name: "Deepwater Rigging",
+    desc: "Unlocks Tidebreaker Custom pole, Twin Trawl Net, and high-tier boats.",
+    cost: 750,
+    prereq: "res_carbon_tackle"
+  }
+];
+
+function getShopCatalog() {
+  const boats = BOAT_TIERS.map((b) => ({
+    id: b.id,
+    category: "boats",
+    boatTier: b.tier,
+    name: b.name,
+    desc: b.desc,
+    cost: b.baseCost,
+    reqResearch: b.tier >= 5 ? "res_offshore_gear" : b.tier >= 3 ? "res_carbon_tackle" : null
+  }));
+  return [...POLE_CATALOG, ...BAIT_CATALOG, ...boats, ...DOCK_CATALOG, ...NET_CATALOG];
+}
+
+const SHOP_CATALOG = getShopCatalog();
+
+function getCoolerCapacity() {
+  let cap = 15;
+  for (const d of DOCK_CATALOG) {
+    if (GameState.ownedItems.includes(d.id)) {
+      cap += d.coolerBonus || 0;
+    }
+  }
+  return cap;
+}
+
+function getSellMultiplier() {
+  let mult = 1.0;
+  for (const d of DOCK_CATALOG) {
+    if (GameState.ownedItems.includes(d.id) && d.sellMult) {
+      mult *= d.sellMult;
+    }
+  }
+  return mult;
 }
 
 function createDefaultState() {
-  const upgrades = {};
-  for (const u of UPGRADE_CATALOG) {
-    upgrades[u.id] = u.id === "boat_upgrade" ? 1 : 0;
-  }
-
   const book = {};
   for (const f of FISH_SPECIES) {
     book[f.id] = {
@@ -158,16 +239,19 @@ function createDefaultState() {
   }
 
   return {
-    version: 1,
-    cash: 0,
+    version: 2,
+    cash: 15,
     bait: 25,
     pearls: 0,
     totalCaughtRun: 0,
     totalCaughtAllTime: 0,
-    unlockedZones: ["pond"],
-    currentZone: "pond",
-    cooler: [], // Array of { id, name, value, lengthIn, isShiny, rarity, emoji }
-    upgrades,
+    unlockedZones: ["pier"],
+    currentZone: "pier",
+    equippedPole: "pole_cane",
+    ownedItems: ["pole_cane", "boat_pier_skiff"],
+    researched: [],
+    activeBaitBonus: { valueBonus: 1.15, rareMult: 1.0 },
+    cooler: [],
     book,
     company: { name: "", emblem: null },
     options: {
@@ -183,35 +267,44 @@ function createDefaultState() {
 
 let GameState = createDefaultState();
 
-function getUpgradeLevel(id) {
-  return Number(GameState.upgrades[id] || 0);
+function getEquippedPole() {
+  return POLE_CATALOG.find((p) => p.id === GameState.equippedPole) || POLE_CATALOG[0];
 }
 
-function getUpgradeCost(def) {
-  const lvl = getUpgradeLevel(def.id);
-  if (def.isBoatTier) {
-    const nextBoat = getBoatByTier(lvl + 1);
-    return nextBoat ? nextBoat.baseCost : Infinity;
+function getCurrentBoatTier() {
+  let highest = 1;
+  for (const b of BOAT_TIERS) {
+    if (GameState.ownedItems.includes(b.id) && b.tier > highest) {
+      highest = b.tier;
+    }
   }
-  return Math.max(1, Math.round(def.baseCost * Math.pow(def.costMult, lvl)));
+  return highest;
 }
 
-function getSellPriceForUpgrade(def) {
-  if (def.isConsumable || def.isBoatTier) return 0;
-  const lvl = getUpgradeLevel(def.id);
-  if (lvl <= 0) return 0;
-  const prevDef = { ...def };
-  GameState.upgrades[def.id] = lvl - 1;
-  const prevCost = getUpgradeCost(prevDef);
-  GameState.upgrades[def.id] = lvl;
-  return Math.max(1, Math.round(prevCost * 0.5));
+function isResearched(researchId) {
+  return !researchId || GameState.researched.includes(researchId);
+}
+
+function isShopItemUnlocked(item) {
+  return isResearched(item.reqResearch);
+}
+
+function isShopItemOwned(item) {
+  if (item.category === "baits") return false;
+  if (item.category === "boats") {
+    return GameState.ownedItems.includes(item.id) || (item.boatTier || 1) <= getCurrentBoatTier();
+  }
+  return GameState.ownedItems.includes(item.id);
 }
 
 function getPassiveFishPerSec() {
-  const bobbers = getUpgradeLevel("bobber_buddy") * 0.25;
-  const traps = getUpgradeLevel("wire_trap") * 0.45;
-  const crewMult = 1 + getUpgradeLevel("deckhand_crew") * 0.08;
-  return (bobbers + traps) * crewMult;
+  let rate = 0;
+  for (const n of NET_CATALOG) {
+    if (GameState.ownedItems.includes(n.id)) {
+      rate += n.passiveRate || 0;
+    }
+  }
+  return rate;
 }
 
 function saveGameToLocal() {
@@ -238,10 +331,22 @@ function applyLoadedState(parsed) {
   if (!parsed || typeof parsed !== "object") return false;
   const fresh = createDefaultState();
 
+  const ownedItems = Array.isArray(parsed.ownedItems) && parsed.ownedItems.length
+    ? Array.from(new Set([...fresh.ownedItems, ...parsed.ownedItems]))
+    : fresh.ownedItems;
+
+  const equippedPole = POLE_CATALOG.some((p) => p.id === parsed.equippedPole && ownedItems.includes(p.id))
+    ? parsed.equippedPole
+    : fresh.equippedPole;
+
   GameState = {
     ...fresh,
     ...parsed,
-    upgrades: { ...fresh.upgrades, ...(parsed.upgrades || {}) },
+    version: 2,
+    ownedItems,
+    equippedPole,
+    researched: Array.isArray(parsed.researched) ? parsed.researched : [],
+    activeBaitBonus: { ...fresh.activeBaitBonus, ...(parsed.activeBaitBonus || {}) },
     options: { ...fresh.options, ...(parsed.options || {}) },
     company: { ...fresh.company, ...(parsed.company || {}) },
     cooler: Array.isArray(parsed.cooler) ? parsed.cooler : []
@@ -256,10 +361,10 @@ function applyLoadedState(parsed) {
   }
 
   if (!Array.isArray(GameState.unlockedZones) || GameState.unlockedZones.length === 0) {
-    GameState.unlockedZones = ["pond"];
+    GameState.unlockedZones = ["pier"];
   }
   if (!getZoneById(GameState.currentZone)) {
-    GameState.currentZone = "pond";
+    GameState.currentZone = "pier";
   }
 
   return true;
@@ -271,29 +376,25 @@ function computeOfflineProgress() {
   const rate = getPassiveFishPerSec();
   if (elapsedSec < 5 || rate <= 0) return 0;
 
-  const cap = getCoolerCapacity(getUpgradeLevel("cooler_tier"));
+  const cap = getCoolerCapacity();
   const freeSpace = Math.max(0, cap - GameState.cooler.length);
   const potential = Math.min(freeSpace, Math.floor(elapsedSec * rate * 0.65));
+  const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
 
   let added = 0;
   for (let i = 0; i < potential; i++) {
     if (GameState.bait > 0) {
       GameState.bait -= 1;
     }
-    const roll = rollFishCatch(
-      GameState.currentZone,
-      0.95,
-      1 + getUpgradeLevel("lure_craft") * 0.1,
-      1 + getUpgradeLevel("lure_craft") * 0.1
-    );
+    const roll = rollFishCatch(GameState.currentZone, 0.95, rareBoost, rareBoost);
+    if (!roll) continue;
     GameState.cooler.push({
       id: roll.species.id,
       name: roll.species.name,
       value: roll.value,
       lengthIn: roll.lengthIn,
       isShiny: roll.isShiny,
-      rarity: roll.species.rarity,
-      emoji: roll.species.emoji
+      rarity: roll.species.rarity
     });
     GameState.totalCaughtRun += 1;
     GameState.totalCaughtAllTime += 1;

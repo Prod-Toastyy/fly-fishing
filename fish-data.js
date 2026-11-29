@@ -1,5 +1,3 @@
-/* fish-data.js — Species Catalog, Catch Roll Logic & Art Helper */
-
 const RARITY_CONFIG = {
   common:    { label: "Common",    color: "#cbd5e1", rarityBonus: 0.00 },
   uncommon:  { label: "Uncommon",  color: "#7bd389", rarityBonus: 0.12 },
@@ -9,39 +7,39 @@ const RARITY_CONFIG = {
 
 const FISH_SPECIES = [
   // Calm Pond
-  { id: "pond_bluegill",    name: "Sunlit Bluegill",    zone: "pond",  rarity: "common",    baseValue: 8,   minLen: 6,  maxLen: 12, weight: 42, emoji: "🐟" },
-  { id: "pond_crappie",     name: "Speckled Crappie",   zone: "pond",  rarity: "common",    baseValue: 12,  minLen: 8,  maxLen: 15, weight: 30, emoji: "🐠" },
-  { id: "pond_bullfrog",    name: "Lilypad Bullfrog",   zone: "pond",  rarity: "uncommon",  baseValue: 24,  minLen: 5,  maxLen: 10, weight: 16, emoji: "🐸" },
-  { id: "pond_koi",         name: "Dusk Lantern Koi",   zone: "pond",  rarity: "rare",      baseValue: 65,  minLen: 14, maxLen: 26, weight: 9,  emoji: "🎏" },
-  { id: "pond_golden_carp", name: "Mirror Golden Carp", zone: "pond",  rarity: "legendary", baseValue: 180, minLen: 22, maxLen: 38, weight: 3,  emoji: "👑" },
+  { id: "pond_bluegill",    name: "Sunlit Bluegill",    zone: "pond",  rarity: "common",    baseValue: 8,   minLen: 6,  maxLen: 12, weight: 42, bodyColor: "#4f8fc0", finColor: "#f2b84b", accentColor: "#24506e", shape: "round" },
+  { id: "pond_crappie",     name: "Speckled Crappie",   zone: "pond",  rarity: "common",    baseValue: 12,  minLen: 8,  maxLen: 15, weight: 30, bodyColor: "#b9c6a0", finColor: "#8fae6a", accentColor: "#4a5a3a", shape: "spotted" },
+  { id: "pond_bullfrog",    name: "Lilypad Bullfrog",   zone: "pond",  rarity: "uncommon",  baseValue: 24,  minLen: 5,  maxLen: 10, weight: 16, bodyColor: "#6fae4a", finColor: "#a6d36f", accentColor: "#2f5a22", shape: "round" },
+  { id: "pond_koi",         name: "Dusk Lantern Koi",   zone: "pond",  rarity: "rare",      baseValue: 65,  minLen: 14, maxLen: 26, weight: 9,  bodyColor: "#f28c38", finColor: "#fff1d6", accentColor: "#b4471f", shape: "spotted" },
+  { id: "pond_golden_carp", name: "Mirror Golden Carp", zone: "pond",  rarity: "legendary", baseValue: 180, minLen: 22, maxLen: 38, weight: 3,  bodyColor: "#f6c445", finColor: "#ffe9a0", accentColor: "#a8741a", shape: "round" },
 
   // Misty Lake
-  { id: "lake_perch",       name: "Mist Yellow Perch",  zone: "lake",  rarity: "common",    baseValue: 18,  minLen: 7,  maxLen: 14, weight: 40, emoji: "🐡" },
-  { id: "lake_trout",       name: "Rainbow Trout",      zone: "lake",  rarity: "common",    baseValue: 28,  minLen: 12, maxLen: 24, weight: 28, emoji: "🐟" },
-  { id: "lake_largemouth",  name: "Moss Largemouth",    zone: "lake",  rarity: "uncommon",  baseValue: 52,  minLen: 15, maxLen: 28, weight: 18, emoji: "🎣" },
-  { id: "lake_walleye",     name: "Glass Walleye",      zone: "lake",  rarity: "rare",      baseValue: 125, minLen: 18, maxLen: 34, weight: 10, emoji: "🦈" },
-  { id: "lake_muskie",      name: "Phantom Muskie",     zone: "lake",  rarity: "legendary", baseValue: 340, minLen: 30, maxLen: 52, weight: 4,  emoji: "🐉" },
+  { id: "lake_perch",       name: "Mist Yellow Perch",  zone: "lake",  rarity: "common",    baseValue: 18,  minLen: 7,  maxLen: 14, weight: 40, bodyColor: "#d9b64a", finColor: "#e8742f", accentColor: "#5a4a1a", shape: "striped" },
+  { id: "lake_trout",       name: "Rainbow Trout",      zone: "lake",  rarity: "common",    baseValue: 28,  minLen: 12, maxLen: 24, weight: 28, bodyColor: "#c9a0a0", finColor: "#e8c7a0", accentColor: "#5a3a4a", shape: "spotted" },
+  { id: "lake_largemouth",  name: "Moss Largemouth",    zone: "lake",  rarity: "uncommon",  baseValue: 52,  minLen: 15, maxLen: 28, weight: 18, bodyColor: "#6a9a52", finColor: "#a3c47a", accentColor: "#2f4a28", shape: "sleek" },
+  { id: "lake_walleye",     name: "Glass Walleye",      zone: "lake",  rarity: "rare",      baseValue: 125, minLen: 18, maxLen: 34, weight: 10, bodyColor: "#c8b45e", finColor: "#e7d98f", accentColor: "#5a4f22", shape: "sleek" },
+  { id: "lake_muskie",      name: "Phantom Muskie",     zone: "lake",  rarity: "legendary", baseValue: 340, minLen: 30, maxLen: 52, weight: 4,  bodyColor: "#7aa08a", finColor: "#b5d0be", accentColor: "#2f4a3c", shape: "striped" },
 
   // Amber River
-  { id: "river_dace",       name: "Current Dace",       zone: "river", rarity: "common",    baseValue: 36,  minLen: 6,  maxLen: 13, weight: 38, emoji: "🐟" },
-  { id: "river_smallmouth", name: "Amber Smallmouth",   zone: "river", rarity: "common",    baseValue: 54,  minLen: 12, maxLen: 22, weight: 28, emoji: "🐠" },
-  { id: "river_catfish",    name: "Channel Whisker",    zone: "river", rarity: "uncommon",  baseValue: 95,  minLen: 18, maxLen: 36, weight: 19, emoji: "🐡" },
-  { id: "river_salmon",     name: "Copper Chinook",     zone: "river", rarity: "rare",      baseValue: 220, minLen: 24, maxLen: 42, weight: 11, emoji: "🍣" },
-  { id: "river_sturgeon",   name: "Ancient Sturgeon",   zone: "river", rarity: "legendary", baseValue: 620, minLen: 42, maxLen: 78, weight: 4,  emoji: "🐋" },
+  { id: "river_dace",       name: "Current Dace",       zone: "river", rarity: "common",    baseValue: 36,  minLen: 6,  maxLen: 13, weight: 38, bodyColor: "#9fb8c8", finColor: "#d7e4ec", accentColor: "#4a6070", shape: "sleek" },
+  { id: "river_smallmouth", name: "Amber Smallmouth",   zone: "river", rarity: "common",    baseValue: 54,  minLen: 12, maxLen: 22, weight: 28, bodyColor: "#a8864a", finColor: "#d0b070", accentColor: "#4a3a1a", shape: "striped" },
+  { id: "river_catfish",    name: "Channel Whisker",    zone: "river", rarity: "uncommon",  baseValue: 95,  minLen: 18, maxLen: 36, weight: 19, bodyColor: "#7a7068", finColor: "#a89c90", accentColor: "#3a342f", shape: "whisker" },
+  { id: "river_salmon",     name: "Copper Chinook",     zone: "river", rarity: "rare",      baseValue: 220, minLen: 24, maxLen: 42, weight: 11, bodyColor: "#e0775a", finColor: "#f2a58c", accentColor: "#7a2f22", shape: "sleek" },
+  { id: "river_sturgeon",   name: "Ancient Sturgeon",   zone: "river", rarity: "legendary", baseValue: 620, minLen: 42, maxLen: 78, weight: 4,  bodyColor: "#6a7480", finColor: "#9aa6b2", accentColor: "#2f3640", shape: "sleek" },
 
   // Sunset Coast
-  { id: "coast_mackerel",   name: "Tidal Mackerel",     zone: "coast", rarity: "common",    baseValue: 75,  minLen: 12, maxLen: 22, weight: 38, emoji: "🐟" },
-  { id: "coast_flounder",   name: "Sandbar Flounder",   zone: "coast", rarity: "common",    baseValue: 110, minLen: 14, maxLen: 26, weight: 28, emoji: "🐠" },
-  { id: "coast_snapper",    name: "Coral Red Snapper",  zone: "coast", rarity: "uncommon",  baseValue: 190, minLen: 16, maxLen: 30, weight: 19, emoji: "🐡" },
-  { id: "coast_barracuda",  name: "Silver Barracuda",   zone: "coast", rarity: "rare",      baseValue: 430, minLen: 28, maxLen: 50, weight: 11, emoji: "🦈" },
-  { id: "coast_manta",      name: "Sunset Manta Ray",   zone: "coast", rarity: "legendary", baseValue: 1150,minLen: 48, maxLen: 90, weight: 4,  emoji: "🪸" },
+  { id: "coast_mackerel",   name: "Tidal Mackerel",     zone: "coast", rarity: "common",    baseValue: 75,  minLen: 12, maxLen: 22, weight: 38, bodyColor: "#4a8aa8", finColor: "#9fd0e0", accentColor: "#1f4458", shape: "striped" },
+  { id: "coast_flounder",   name: "Sandbar Flounder",   zone: "coast", rarity: "common",    baseValue: 110, minLen: 14, maxLen: 26, weight: 28, bodyColor: "#b89a6a", finColor: "#d8bf90", accentColor: "#5a4426", shape: "round" },
+  { id: "coast_snapper",    name: "Coral Red Snapper",  zone: "coast", rarity: "uncommon",  baseValue: 190, minLen: 16, maxLen: 30, weight: 19, bodyColor: "#e0524a", finColor: "#f08a80", accentColor: "#7a1f1a", shape: "sleek" },
+  { id: "coast_barracuda",  name: "Silver Barracuda",   zone: "coast", rarity: "rare",      baseValue: 430, minLen: 28, maxLen: 50, weight: 11, bodyColor: "#a8b8c4", finColor: "#d7e2ea", accentColor: "#44566a", shape: "sleek" },
+  { id: "coast_manta",      name: "Sunset Manta Ray",   zone: "coast", rarity: "legendary", baseValue: 1150,minLen: 48, maxLen: 90, weight: 4,  bodyColor: "#d9763c", finColor: "#f6b27a", accentColor: "#7a3412", shape: "round" },
 
   // Deep Horizon
-  { id: "ocean_tuna",       name: "Bluefin Runner",     zone: "ocean", rarity: "common",    baseValue: 150, minLen: 24, maxLen: 48, weight: 36, emoji: "🐟" },
-  { id: "ocean_swordfish",  name: "Horizon Swordfish",  zone: "ocean", rarity: "uncommon",  baseValue: 320, minLen: 40, maxLen: 75, weight: 26, emoji: "🗡️" },
-  { id: "ocean_angler",     name: "Abyssal Lantern",    zone: "ocean", rarity: "rare",      baseValue: 760, minLen: 14, maxLen: 28, weight: 18, emoji: "🏮" },
-  { id: "ocean_marlin",     name: "Cobalt Blue Marlin",zone: "ocean", rarity: "rare",      baseValue: 980, minLen: 55, maxLen: 105,weight: 13, emoji: "🐬" },
-  { id: "ocean_leviathan",  name: "Leviathan Eel",     zone: "ocean", rarity: "legendary", baseValue: 2600,minLen: 80, maxLen: 140,weight: 7,  emoji: "🌊" }
+  { id: "ocean_tuna",       name: "Bluefin Runner",     zone: "ocean", rarity: "common",    baseValue: 150, minLen: 24, maxLen: 48, weight: 36, bodyColor: "#3a68b0", finColor: "#8fb4e8", accentColor: "#16305a", shape: "sleek" },
+  { id: "ocean_swordfish",  name: "Horizon Swordfish",  zone: "ocean", rarity: "uncommon",  baseValue: 320, minLen: 40, maxLen: 75, weight: 26, bodyColor: "#5a7aa0", finColor: "#a8c0dc", accentColor: "#223a58", shape: "sleek" },
+  { id: "ocean_angler",     name: "Abyssal Lantern",    zone: "ocean", rarity: "rare",      baseValue: 760, minLen: 14, maxLen: 28, weight: 18, bodyColor: "#4a3a68", finColor: "#c8a0f0", accentColor: "#1c1430", shape: "round" },
+  { id: "ocean_marlin",     name: "Cobalt Blue Marlin",zone: "ocean", rarity: "rare",      baseValue: 980, minLen: 55, maxLen: 105,weight: 13, bodyColor: "#2f7fd0", finColor: "#8fd0f6", accentColor: "#123e72", shape: "striped" },
+  { id: "ocean_leviathan",  name: "Leviathan Eel",     zone: "ocean", rarity: "legendary", baseValue: 2600,minLen: 80, maxLen: 140,weight: 7,  bodyColor: "#3a8a74", finColor: "#7fd0b4", accentColor: "#124a3a", shape: "eel" }
 ];
 
 function getFishById(id) {
@@ -49,7 +47,12 @@ function getFishById(id) {
 }
 
 function getFishByZone(zoneId) {
-  return FISH_SPECIES.filter((f) => f.zone === zoneId);
+  const matches = FISH_SPECIES.filter((f) => f.zone === zoneId);
+  if (matches.length > 0) return matches;
+  if (zoneId === "pier") {
+    return FISH_SPECIES.filter((f) => f.zone === "pond");
+  }
+  return FISH_SPECIES;
 }
 
 /**
@@ -58,6 +61,8 @@ function getFishByZone(zoneId) {
  */
 function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shinyBoostMult = 1.0) {
   const pool = getFishByZone(zoneId);
+  if (!pool || pool.length === 0) return null;
+
   const weighted = pool.map((fish) => {
     const rarityObj = RARITY_CONFIG[fish.rarity] || RARITY_CONFIG.common;
     const isHigherRarity = fish.rarity !== "common";
@@ -102,99 +107,72 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
   };
 }
 
-/* ------------------------------------------------------------------
- * Fish art loader
- * Looks in img/fish/ for <species_id>.png (and a few alternate names/extensions).
- * If your files are named differently, map them here:
- *   const FISH_IMAGE_OVERRIDES = { pond_bluegill: "bluegill.png", lake_trout: "trout.webp" };
- * Open the browser console (F12) once: it logs exactly which species had no image.
- * ------------------------------------------------------------------ */
-const FISH_IMAGE_OVERRIDES = {};
+/* Vector fish art: every species is drawn as inline SVG from its bodyColor / finColor / accentColor / shape. */
 
-const FISH_IMG_CACHE = {};   // species id -> HTMLImageElement | null (null = none found)
-const FISH_IMG_PENDING = {}; // species id -> Promise
+function buildVectorFishSvg(species, { shiny = false, size = 64 } = {}) {
+  const body = shiny ? "#ffd166" : (species.bodyColor || "#4ea8de");
+  const fin = shiny ? "#fff3b0" : (species.finColor || "#ffd166");
+  const accent = shiny ? "#ff9f1c" : (species.accentColor || "#2b5876");
+  const shape = species.shape || "sleek";
 
-function fishImageCandidates(species) {
-  const id = species.id;
-  const short = id.replace(/^[a-z]+_/, "");
-  const slug = species.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-  const names = [];
-  const add = (n) => { if (n && !names.includes(n)) names.push(n); };
-  add(id);
-  add(short);
-  add(id.replace(/_/g, "-"));
-  add(slug);
-  const exts = ["png", "webp", "jpg", "jpeg"];
-  const list = [];
-  if (FISH_IMAGE_OVERRIDES[id]) list.push(`img/fish/${FISH_IMAGE_OVERRIDES[id]}`);
-  for (const n of names) for (const e of exts) list.push(`img/fish/${n}.${e}`);
-  return list;
-}
-
-function loadFishImage(species) {
-  if (Object.prototype.hasOwnProperty.call(FISH_IMG_CACHE, species.id)) {
-    return Promise.resolve(FISH_IMG_CACHE[species.id]);
+  let stripes = "";
+  if (shape === "striped") {
+    stripes = `<path d="M44 21 L40 43 M55 20 L52 44 M66 22 L64 42" stroke="${accent}" stroke-width="3.2" stroke-linecap="round"/>`;
+  } else if (shape === "spotted") {
+    stripes = `<circle cx="45" cy="28" r="2.6" fill="${accent}"/><circle cx="55" cy="35" r="2.8" fill="${accent}"/><circle cx="64" cy="27" r="2.4" fill="${accent}"/><circle cx="68" cy="36" r="2.2" fill="${accent}"/>`;
+  } else if (shape === "whisker") {
+    stripes = `<path d="M25 34 Q14 31 10 35 M25 37 Q15 39 11 43" stroke="${fin}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  } else if (shape === "eel") {
+    stripes = `<path d="M24 32 Q46 22 68 32 T106 32" stroke="${accent}" stroke-width="2.5" fill="none"/>`;
   }
-  if (FISH_IMG_PENDING[species.id]) return FISH_IMG_PENDING[species.id];
 
-  const candidates = fishImageCandidates(species);
-  FISH_IMG_PENDING[species.id] = new Promise((resolve) => {
-    const tryAt = (i) => {
-      if (i >= candidates.length) {
-        FISH_IMG_CACHE[species.id] = null;
-        console.warn(`[fish art] No image found for "${species.id}". Tried e.g. ${candidates[0]}`);
-        resolve(null);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => { FISH_IMG_CACHE[species.id] = img; resolve(img); };
-      img.onerror = () => tryAt(i + 1);
-      img.src = candidates[i];
-    };
-    tryAt(0);
-  });
-  return FISH_IMG_PENDING[species.id];
+  const bodyPath = shape === "round"
+    ? "M24 32 Q42 15 74 22 Q88 26 92 32 Q88 38 74 42 Q42 49 24 32 Z"
+    : shape === "eel"
+      ? "M22 32 Q38 24 58 30 T96 32 Q104 33 108 32 Q102 38 92 36 T54 34 Q36 39 22 32 Z"
+      : "M22 32 Q40 18 76 23 Q89 26 94 32 Q89 38 76 41 Q40 46 22 32 Z";
+
+  const tailPath = shape === "round"
+    ? "M90 32 L106 21 L102 32 L106 43 Z"
+    : "M92 32 L109 20 L104 32 L109 44 Z";
+
+  const dorsalPath = shape === "eel"
+    ? "M36 27 Q56 18 82 28"
+    : "M46 21 Q58 10 70 22";
+
+  const glowFilter = shiny
+    ? `<defs><filter id="g-${species.id}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#ffd166" flood-opacity="0.9"/></filter></defs>`
+    : "";
+
+  const filterAttr = shiny ? ` filter="url(#g-${species.id})"` : "";
+
+  return `<svg viewBox="0 0 120 64" width="${size}" height="${Math.round(size * 0.56)}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${glowFilter}<g${filterAttr}><path d="${tailPath}" fill="${fin}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round"/><path d="${dorsalPath}" fill="${fin}" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round"/><path d="${bodyPath}" fill="${body}" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${stripes}<path d="M52 35 Q60 44 68 35" fill="${fin}" stroke="${accent}" stroke-width="1.5"/><circle cx="34" cy="29" r="3.4" fill="#ffffff"/><circle cx="33.3" cy="29" r="1.8" fill="#101820"/></g></svg>`;
 }
+
+const _vectorFishCanvasCache = {};
 
 function getFishImageSync(species) {
-  return FISH_IMG_CACHE[species.id] || null;
+  if (!species) return null;
+  const key = species.id;
+  if (_vectorFishCanvasCache[key]) return _vectorFishCanvasCache[key];
+
+  const svgStr = buildVectorFishSvg(species, { shiny: false, size: 120 });
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
+  _vectorFishCanvasCache[key] = img;
+  return img;
 }
 
 function preloadAllFishImages() {
-  return Promise.all(FISH_SPECIES.map((f) => loadFishImage(f)));
+  for (const sp of FISH_SPECIES) {
+    getFishImageSync(sp);
+  }
 }
 
-/**
- * Renders the fish PNG when available, automatically falling back to emoji.
- * options: { silhouette, shiny, size (px) }
- */
-function createFishArtElement(species, options = {}) {
-  const { silhouette = false, shiny = false, size = 0 } = options;
+function createFishArtElement(species, { shiny = false, size = 64, silhouette = false } = {}) {
   const wrap = document.createElement("div");
-  wrap.className = "fish-art-slot" + (silhouette ? " is-silhouette" : "");
-  if (size) {
-    wrap.style.width = `${size}px`;
-    wrap.style.height = `${size}px`;
-    wrap.style.fontSize = `${Math.round(size * 0.6)}px`;
-    wrap.style.margin = "0";
-  }
-
-  const glow = "hue-rotate(55deg) drop-shadow(0 0 8px rgba(246,189,96,0.85))";
-
-  const emojiFallback = document.createElement("span");
-  emojiFallback.textContent = species.emoji;
-  if (shiny && !silhouette) emojiFallback.style.filter = glow;
-  wrap.appendChild(emojiFallback);
-
-  loadFishImage(species).then((loaded) => {
-    if (!loaded) return;
-    const img = document.createElement("img");
-    img.src = loaded.src;
-    img.alt = species.name;
-    if (shiny && !silhouette) img.style.filter = glow;
-    emojiFallback.remove();
-    wrap.appendChild(img);
-  });
-
+  wrap.className = "fish-art-slot" + (shiny && !silhouette ? " is-shiny" : "") + (silhouette ? " is-silhouette" : "");
+  const sp = species || FISH_SPECIES[0];
+  wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, size });
   return wrap;
 }
