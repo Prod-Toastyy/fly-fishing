@@ -103,42 +103,29 @@
   <!-- Cooler contents strip -->
   <div id="cooler-strip" class="cooler-strip" aria-label="Cooler contents"></div>
 
-  <!-- Main Upgrade & Idle Progression Workspace -->
+  <!-- Main Store & Research Workspace -->
   <main id="upgrades-main" class="upgrades-main">
-    <!-- Row 1: Rod, Reel, Line & Bait -->
-    <section class="row-panel" data-row="tackle">
+    <section class="row-panel" data-row="shop">
       <div class="row-header">
-        <h2>Tackle &amp; Bait</h2>
-        <span class="row-hint">Sharper casts, bigger catches &amp; consumable bait</span>
+        <h2>Tackle &amp; Boat Store</h2>
+        <span class="row-hint">Buy poles, bait, boats, dock upgrades &amp; passive nets</span>
       </div>
-      <div id="grid-tackle" class="module-grid"></div>
+      <div class="tab-strip" role="tablist" aria-label="Store Categories">
+        <button type="button" class="btn btn-ghost is-active" data-shop-tab="poles">Poles</button>
+        <button type="button" class="btn btn-ghost" data-shop-tab="baits">Baits</button>
+        <button type="button" class="btn btn-ghost" data-shop-tab="boats">Boats</button>
+        <button type="button" class="btn btn-ghost" data-shop-tab="docks">Docks</button>
+        <button type="button" class="btn btn-ghost" data-shop-tab="nets">Nets</button>
+      </div>
+      <div id="grid-shop" class="module-grid"></div>
     </section>
 
-    <!-- Row 2: Cooler, Boat & Travel Readiness -->
-    <section class="row-panel" data-row="vessel">
+    <section class="row-panel" data-row="research">
       <div class="row-header">
-        <h2>Cooler &amp; Vessel</h2>
-        <span class="row-hint">Hold more fish before selling &amp; upgrade boats to unlock waters</span>
+        <h2>Research Workshop</h2>
+        <span class="row-hint">Unlock new rods, boats, bulk baits, dock permits &amp; passive nets</span>
       </div>
-      <div id="grid-vessel" class="module-grid"></div>
-    </section>
-
-    <!-- Row 3: Melvor-Style Idle Crew, Traps & Automation -->
-    <section class="row-panel" data-row="idle">
-      <div class="row-header">
-        <h2>Auto-Anglers &amp; Traps</h2>
-        <span class="row-hint">Passive bobbers, crab/fish traps &amp; deckhands running while you idle</span>
-      </div>
-      <div id="grid-idle" class="module-grid"></div>
-    </section>
-
-    <!-- Row 4: Timing Arc Tuning & R&D -->
-    <section class="row-panel" data-row="tuning">
-      <div class="row-header">
-        <h2>Cast Tuning &amp; R&amp;D</h2>
-        <span class="row-hint">Widen the green sliver, smooth needle speed &amp; boost rare/shiny odds</span>
-      </div>
-      <div id="grid-tuning" class="module-grid"></div>
+      <div id="grid-research" class="module-grid"></div>
     </section>
   </main>
 
@@ -272,3 +259,15 @@
   </div>
 </body>
 </html>
+```[cite: 12, 13]
+
+<Steps>
+  <Step subtitle="index.html" title="Save the updated index.html">
+    Overwrite `index.html` with the code above and save the file[cite: 12].
+    *Verification:* Open `index.html` in your browser and scroll below the cooler strip; you should see `Tackle & Boat Store` with the 5 category tabs (`Poles`, `Baits`, `Boats`, `Docks`, `Nets`) and `Research Workshop` below it[cite: 12, 13, 14].
+  </Step>
+  <Step subtitle="Browser & DevTools Console (F12)" title="Test tabs, buying, and research">
+    Catch and sell a few fish, then click a store tab or research item and check the Console (`F12`) for any errors[cite: 13, 14].
+    *Verification:* Clicking store tabs swaps the items shown, buying or researching updates your cash and unlocked items, and no red errors appear in the Console[cite: 13, 14].
+  </Step>
+</Steps>
