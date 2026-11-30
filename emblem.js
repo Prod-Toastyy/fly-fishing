@@ -65,6 +65,13 @@ function cloneEmblem(e) {
   return JSON.parse(JSON.stringify(e));
 }
 
+function blankEmblem() {
+  return {
+    bg: { shape: "circle", color: "#12324a", border: "#f6bd60" },
+    layers: []
+  };
+}
+
 function defaultEmblem() {
   return {
     bg: { shape: "circle", color: "#12324a", border: "#f6bd60" },
@@ -177,7 +184,7 @@ class EmblemEditor {
     this.root = root;
     this.emblem = cloneEmblem(sanitizeEmblem(emblem));
     this.onChange = onChange || (() => {});
-    this.selected = this.emblem.layers.length ? this.emblem.layers.length - 1 : -1;
+    this.selected = -1;
     this.drag = null;
     this.lockAspect = true;
     this.scratch = document.createElement("canvas").getContext("2d");
@@ -191,7 +198,7 @@ class EmblemEditor {
 
   setEmblem(e) {
     this.emblem = cloneEmblem(sanitizeEmblem(e));
-    this.selected = this.emblem.layers.length ? this.emblem.layers.length - 1 : -1;
+    this.selected = -1;
     this.refreshAll();
     this.changed();
   }
@@ -304,7 +311,9 @@ class EmblemEditor {
     if (!L) {
       const e = document.createElement("div");
       e.className = "ee-empty";
-      e.textContent = "Tap a shape above to add it, then click it on the canvas to edit.";
+      e.textContent = this.emblem.layers.length
+        ? "Click a shape on the canvas or in Layers below to edit it."
+        : "Tap a shape above to add it, then click it on the canvas to edit.";
       p.appendChild(e);
       return;
     }

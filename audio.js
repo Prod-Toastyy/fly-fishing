@@ -1,6 +1,10 @@
-/* audio.js — Cozy Music Player + SFX (your audio/sfx/ files first, synthesized swoosh/plop fallback)
+/* audio.js — Game SFX Engine + Unified Music Player Bridge
  *
- * Drop files into audio/sfx/ named after these slots and they override the synth automatically:
+ * All background music (both Zone Ambient and Toastyy Beats) runs through the single
+ * unified player (`window.ToastyyMusicDeck` / `#toast-audio`) so tracks can never overlap
+ * and mute/volume work reliably on both desktop and mobile iOS.
+ *
+ * Drop files into audio/sfx/ named after these slots to override the Web Audio synth:
  *   swoosh.mp3  (rod whip on release)      plop.mp3   (lure hits water)
  *   charge.mp3  (rod drawing back)         bite.mp3   catch.mp3   sell.mp3   upgrade.mp3   perfect.mp3
  * Legacy names still work: cast.mp3 is used as the swoosh, splash.mp3 as the plop.
@@ -9,13 +13,9 @@
 
 class SoundManager {
   constructor() {
-    this.bgm = new Audio();
-    this.bgm.loop = true;
-    this.currentTrack = null;
     this.currentZoneId = null;
     this.audioCtx = null;
     this.noiseBuf = null;
-    this.pausedForTab = false;
 
     this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade"];
     this.aliases = {
@@ -27,21 +27,15 @@ class SoundManager {
     this.bindTabVisibility();
   }
 
-  /* Pause music when the tab is hidden, resume when it comes back (unless muted). */
   bindTabVisibility() {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
-        if (!this.bgm.paused) {
-          this.bgm.pause();
-          this.pausedForTab = true;
+        if (this.audioCtx && this.audioCtx.state === "running") {
+          this.audioCtx.suspend().catch(() => {});
         }
-        if (this.audioCtx && this.audioCtx.state === "running") this.audioCtx.suspend().catch(() => {});
       } else {
-        if (this.audioCtx && this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
-        if (this.pausedForTab) {
-          this.pausedForTab = false;
-          this.applyVolumes();
-          if (!GameState.options.muted && this.currentTrack) this.bgm.play().catch(() => {});
+        if (this.audioCtx && this.audioCtx.state === "suspended") {
+          this.audioCtx.resume().catch(() => {});
         }
       }
     });
@@ -74,46 +68,29 @@ class SoundManager {
     if (this.audioCtx && this.audioCtx.state === "suspended") {
       this.audioCtx.resume().catch(() => {});
     }
+    if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.onUserGesture === "function") {
+      window.ToastyyMusicDeck.onUserGesture();
+    }
   }
 
   applyVolumes() {
-    const muted = Boolean(GameState.options.muted);
-    this.bgm.volume = muted ? 0 : Math.max(0, Math.min(1, GameState.options.musicVol));
+    // Music volume/mute is managed directly by the unified music bar (`window.ToastyyMusicDeck`).
+    // SFX volume is read live from `GameState.options.sfxVol` on each `playSfx()` call.
   }
 
-  playZoneMusic(zoneId, { forceNewTrack = false } = {}) {
-    const zone = getZoneById(zoneId);
-    const tracks = (zone && zone.tracks) || ["music/painted_sky.mp3"];
-    const sameZone = this.currentZoneId === zoneId;
-
-    if (sameZone && !forceNewTrack && this.currentTrack && !this.bgm.paused) {
-      this.applyVolumes();
-      return;
-    }
-
-    const candidates = sameZone && tracks.length > 1
-      ? tracks.filter((t) => t !== this.currentTrack)
-      : tracks;
-    const pool = candidates.length ? candidates : tracks;
-    const nextTrack = pool[Math.floor(Math.random() * pool.length)];
-
+  playZoneMusic(zoneId, opts = {}) {
     this.currentZoneId = zoneId;
-    if (!sameZone || forceNewTrack || !this.currentTrack) {
-      this.currentTrack = nextTrack;
-      this.bgm.src = nextTrack;
-    }
-    this.applyVolumes();
-
-    if (document.hidden) {
-      this.pausedForTab = true; // zone changed while away: start on return
-    } else if (!GameState.options.muted) {
-      this.bgm.play().catch(() => {});
+    if (window.ToastyyMusicDeck && typeof window.ToastyyMusicDeck.onZoneChange === "function") {
+      window.ToastyyMusicDeck.onZoneChange(zoneId, opts);
     }
   }
 
   playSfx(slot, opts = {}) {
-    if (GameState.options.muted || document.hidden) return;
-    const vol = Math.max(0, Math.min(1, GameState.options.sfxVol));
+    if (document.hidden) return;
+    const rawVol = GameState && GameState.options && Number.isFinite(GameState.options.sfxVol)
+      ? GameState.options.sfxVol
+      : 0.65;
+    const vol = Math.max(0, Math.min(1, rawVol));
     if (vol <= 0.005) return;
 
     const power = typeof opts.power === "number" ? Math.max(0, Math.min(1, opts.power)) : 0.5;

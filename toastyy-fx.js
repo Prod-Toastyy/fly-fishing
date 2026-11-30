@@ -71,22 +71,24 @@
   background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0,rgba(0,0,0,.16) 1px,transparent 1px,transparent 3px);
   box-shadow:inset 0 0 120px rgba(0,0,0,.55);animation:toastyy-flicker 6s infinite}
 @keyframes toastyy-flicker{0%,100%{opacity:.9}48%{opacity:1}50%{opacity:.82}52%{opacity:1}}
-#toastyy-bar{position:relative;z-index:50;display:flex;align-items:center;gap:18px;padding:0 16px;height:30px;
+#toastyy-bar{position:relative;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:4px 14px;min-height:36px;
   font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
-  background:var(--hud-bg,rgba(8,12,18,.92));border-bottom:1px solid var(--border-subtle,rgba(255,255,255,.12));color:var(--text-muted,#9eb6cc)}
-#toastyy-bar a{color:inherit;text-decoration:none}
-#toastyy-bar a:hover,#toastyy-bar button:hover{color:var(--accent,#4ecdc4)}
+  background:var(--hud-bg,rgba(8,12,18,.94));border-bottom:1px solid var(--border-subtle,rgba(255,255,255,.12));color:var(--text-muted,#9eb6cc)}
+#toastyy-bar a{color:inherit;text-decoration:none;white-space:nowrap}
+#toastyy-bar a:hover,#toastyy-bar .tb-games:hover{color:var(--accent,#4ecdc4)}
 #toastyy-bar .tb-brand{color:var(--accent,#4ecdc4);font-weight:700}
 #toastyy-bar .tb-brand::before{content:"> ";opacity:.7}
-#toastyy-bar button{all:unset;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit}
+#toastyy-bar .tb-games{all:unset;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap}
+.tb-nav{display:inline-flex;align-items:center;gap:14px;flex-shrink:0}
 .tb-menu{position:relative}
-.tb-pop{position:absolute;top:26px;left:0;min-width:190px;padding:6px;border-radius:8px;display:none;
-  background:var(--bg-surface,#132333);border:1px solid var(--border-strong,rgba(186,224,255,.28));box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.tb-pop{position:absolute;top:calc(100% + 6px);left:0;min-width:190px;padding:6px;border-radius:8px;display:none;z-index:65;
+  background:var(--bg-surface,#132333);border:1px solid var(--border-strong,rgba(186,224,255,.28));box-shadow:0 10px 28px rgba(0,0,0,.5)}
 .tb-menu.open .tb-pop{display:block}
 .tb-pop a{display:block;padding:7px 10px;border-radius:6px}
 .tb-pop a:hover{background:var(--bg-card-hover,#1e3750)}
 .tb-pop a.is-current{color:var(--accent,#4ecdc4)}
-.tb-spacer{flex:1}
+.tb-spacer{flex:1 1 8px;min-width:4px}
+.tb-deck{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;text-transform:none;letter-spacing:normal;color:var(--text-main,#e8f4f8)}
 `;
 
   /* ---------- animated background ---------- */
@@ -253,14 +255,18 @@
     bar.id = "toastyy-bar";
     const links = SITES.map((s) => `<a href="${s.url}" class="${s.id === current ? "is-current" : ""}">${s.name}</a>`).join("");
     bar.innerHTML =
-      `<a class="tb-brand" href="https://toastyy.art">toastyy.art</a>` +
-      `<div class="tb-menu"><button type="button" class="tb-games">Games ▾</button><div class="tb-pop">${links}</div></div>` +
+      `<div class="tb-nav">` +
+        `<a class="tb-brand" href="https://toastyy.art">toastyy.art</a>` +
+        `<div class="tb-menu"><button type="button" class="tb-games">Games ▾</button><div class="tb-pop">${links}</div></div>` +
+        `<a href="https://soundcloud.com/cheftoasty" target="_blank" rel="noopener">My Music</a>` +
+      `</div>` +
       `<span class="tb-spacer"></span>` +
-      `<a href="https://soundcloud.com/cheftoasty" target="_blank" rel="noopener">My Music</a>`;
+      `<div id="toastyy-bar-deck" class="tb-deck" aria-label="Music Player"></div>`;
     document.body.insertBefore(bar, document.body.firstChild);
     const menu = bar.querySelector(".tb-menu");
     bar.querySelector(".tb-games").addEventListener("click", (e) => { e.stopPropagation(); menu.classList.toggle("open"); });
     document.addEventListener("click", () => menu.classList.remove("open"));
+    window.dispatchEvent(new CustomEvent("toastyy-bar-mounted", { detail: { bar, deckSlot: bar.querySelector("#toastyy-bar-deck") } }));
   }
 
   /* ---------- public API ---------- */

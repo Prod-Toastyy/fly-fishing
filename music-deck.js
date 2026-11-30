@@ -1,0 +1,1446 @@
+/* music-deck.js — Shared Top-Menu-Bar Music Player (Ambient + Toastyy Beats)
+ *
+ * Self-contained module designed to be identical across every toastyy.art game:
+ * - Mounts directly inside `#toastyy-bar-deck` (injected by `toastyy-fx.js`).
+ * - Plays BOTH Ambient tracks and Toastyy Beats through ONE `<audio id="toast-audio">`
+ *   so switching modes never overlaps and volume/mute work reliably on desktop + mobile iOS.
+ * - Compact anchored FX & Track List popovers with crisp theme-aware contrast and
+ *   8fps (125ms) scrolling track titles matching toastyy.art.
+ */
+
+(() => {
+  const BEATS_FILES = [
+    "yessir - toastyy (instrumental).mp3",
+    "depleted - toastyy (instrumetal).mp3",
+    "so fried - toastyy.mp3",
+    "keoshi warrior - fettinyl x tez (p.toastyy).mp3",
+    "wockyocky - fettinyl (p.toastyy).mp3",
+    "chop - toastyy (instrumetnal).mp3",
+    "extraterrestrial - toastyy (instrumetal).mp3",
+    "keef 2016 - toastyy (instrumental).mp3",
+    "make it work - toastyy x chronic b (instrumental).mp3",
+    "save her - fettinyl (p. toastyy).mp3",
+    "superman - toastyy.mp3",
+    "my kitchen - fettinyl x toastyy.mp3",
+    "highlight reel - toastyy x LC.mp3",
+    "too lame - toastyy.mp3",
+    "drugrich - otis (p. toastyy).mp3",
+    "PHANTOM - TAGGR (instrumental).mp3",
+    "space feds on me - toastyy (instrumental).mp3"
+  ];
+
+  const PREFS_KEY = "toastyy_music_deck_v2";
+  const LEGACY_VOL_KEY = "toastyy_fish_deck_vol_v1";
+
+  const DECK_CSS = `
+    #toastyy-bar-deck {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+      font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+      font-size: 11px;
+      color: var(--text-main, #e8f4f8);
+    }
+
+    #toastyy-bar-deck .tmd-modes {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    #toastyy-bar-deck .tmd-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong, rgba(186, 224, 255, 0.3));
+      background: var(--bg-card, #142536);
+      color: var(--text-main, #e8f4f8);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+
+    #toastyy-bar-deck .tmd-pill:hover {
+      border-color: var(--accent, #4ecdc4);
+      color: var(--accent, #4ecdc4);
+    }
+
+    #toastyy-bar-deck .tmd-pill.is-active {
+      background: var(--accent, #4ecdc4);
+      color: var(--accent-ink, #06181a);
+      border-color: var(--accent, #4ecdc4);
+      font-weight: 700;
+    }
+
+    #toastyy-bar-deck .tmd-title-box {
+      width: 155px;
+      overflow: hidden;
+      white-space: nowrap;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-card, #142536);
+      border: 1px solid var(--border-subtle, rgba(186, 224, 255, 0.18));
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-main, #e8f4f8);
+      flex-shrink: 0;
+    }
+
+    #toastyy-bar-deck #toast-now-playing {
+      display: inline-block;
+      white-space: nowrap;
+      will-change: transform;
+    }
+
+    #toastyy-bar-deck #toast-eq-canvas {
+      width: 52px;
+      height: 14px;
+      border-radius: 3px;
+      background: var(--bg-page, #09131d);
+      border: 1px solid var(--border-subtle, rgba(186, 224, 255, 0.2));
+      flex-shrink: 0;
+      display: block;
+    }
+
+    #toastyy-bar-deck .tmd-controls {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    #toastyy-bar-deck .tmd-btn {
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong, rgba(186, 224, 255, 0.3));
+      background: var(--bg-card, #142536);
+      color: var(--text-main, #e8f4f8);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+    }
+
+    #toastyy-bar-deck .tmd-btn:hover,
+    #toastyy-bar-deck .tmd-btn[aria-expanded="true"] {
+      border-color: var(--accent, #4ecdc4);
+      background: var(--bg-card-hover, #1c344a);
+      color: var(--accent, #4ecdc4);
+    }
+
+    #toastyy-bar-deck .tmd-mute-btn {
+      padding: 2px 6px;
+    }
+
+    #toastyy-bar-deck #toast-seek {
+      width: 60px;
+      accent-color: var(--accent, #4ecdc4);
+      cursor: pointer;
+      margin: 0 2px;
+    }
+
+    #toastyy-bar-deck #toast-volume {
+      width: 52px;
+      accent-color: var(--accent, #4ecdc4);
+      cursor: pointer;
+      margin: 0 2px;
+    }
+
+    /* Compact, opaque, high-contrast dropdown popovers */
+    #toastyy-bar-deck .tmd-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      left: auto;
+      z-index: 65;
+      padding: 10px 12px 12px;
+      background: var(--bg-surface, #101e2b);
+      color: var(--text-main, #e8f4f8);
+      border: 1px solid var(--border-strong, rgba(186, 224, 255, 0.36));
+      border-radius: 10px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+      transform-origin: top right;
+      animation: tmd-drop-in 0.14s ease-out;
+    }
+
+    #toastyy-bar-deck #toast-fx-xy-dropdown {
+      width: min(440px, calc(100vw - 24px));
+    }
+
+    #toastyy-bar-deck #toast-music-dropdown {
+      width: min(330px, calc(100vw - 24px));
+    }
+
+    #toastyy-bar-deck .tmd-dropdown.open {
+      display: block;
+    }
+
+    @keyframes tmd-drop-in {
+      from { opacity: 0; transform: translateY(-5px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    #toastyy-bar-deck .tmd-drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent, #4ecdc4);
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-subtle, rgba(186, 224, 255, 0.2));
+    }
+
+    #toastyy-bar-deck .tmd-time {
+      color: var(--text-muted, #9eb6cc);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    #toastyy-bar-deck .tmd-fx-combo {
+      display: grid;
+      grid-template-columns: minmax(145px, 180px) minmax(190px, 1fr);
+      gap: 12px;
+      align-items: center;
+    }
+
+    #toastyy-bar-deck .tmd-xy-section {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    #toastyy-bar-deck .tmd-xy-pad {
+      position: relative;
+      width: 100%;
+      height: 58px;
+      border-radius: 6px;
+      background:
+        linear-gradient(to right, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.16) 50%, transparent calc(50% + 0.5px)),
+        linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.16) 50%, transparent calc(50% + 0.5px)),
+        var(--bg-page, #08121b);
+      border: 1px solid var(--border-strong, rgba(186, 224, 255, 0.3));
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    #toastyy-bar-deck .tmd-xy-puck {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      margin-left: -5.5px;
+      margin-top: -5.5px;
+      border-radius: 50%;
+      background: var(--accent, #4ecdc4);
+      border: 1.5px solid var(--text-main, #ffffff);
+      box-shadow: 0 0 6px var(--accent, #4ecdc4);
+      pointer-events: none;
+    }
+
+    #toastyy-bar-deck .tmd-xy-readout {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-muted, #9eb6cc);
+    }
+
+    #toastyy-bar-deck .tmd-knob-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(44px, 1fr));
+      gap: 6px;
+    }
+
+    #toastyy-bar-deck .tmd-knob-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    #toastyy-bar-deck .tmd-knob-dial {
+      --angle: -135deg;
+      position: relative;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--bg-card, #172b3e);
+      border: 1.5px solid var(--border-strong, rgba(186, 224, 255, 0.35));
+      cursor: ns-resize;
+      touch-action: none;
+    }
+
+    #toastyy-bar-deck .tmd-knob-dial.is-dragging,
+    #toastyy-bar-deck .tmd-knob-dial:hover {
+      border-color: var(--accent, #4ecdc4);
+    }
+
+    #toastyy-bar-deck .tmd-knob-dial::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 3px;
+      width: 2px;
+      height: 8px;
+      margin-left: -1px;
+      border-radius: 2px;
+      background: var(--accent, #4ecdc4);
+      transform-origin: 50% 11px;
+      transform: rotate(var(--angle));
+    }
+
+    #toastyy-bar-deck .tmd-knob-name {
+      font-size: 9px;
+      color: var(--text-main, #e8f4f8);
+      font-weight: 700;
+    }
+
+    #toastyy-bar-deck .tmd-knob-val {
+      font-size: 9px;
+      color: var(--text-muted, #9eb6cc);
+    }
+
+    /* Track List: explicit flex-shrink: 0 & solid row contrast so rows never squish or become illegible */
+    #toastyy-bar-deck .tmd-track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    #toastyy-bar-deck .tmd-track-item {
+      display: block;
+      width: 100%;
+      flex-shrink: 0;
+      text-align: left;
+      overflow: hidden;
+      white-space: nowrap;
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: var(--bg-card, #16283a);
+      color: var(--text-main, #eef5fb);
+      border: 1px solid var(--border-subtle, rgba(186, 224, 255, 0.18));
+      font-family: inherit;
+      font-size: 11.5px;
+      line-height: 1.3;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    #toastyy-bar-deck .tmd-track-item-inner {
+      display: inline-block;
+      white-space: nowrap;
+      will-change: transform;
+    }
+
+    #toastyy-bar-deck .tmd-track-item:hover,
+    #toastyy-bar-deck .tmd-track-item:focus-visible {
+      background: var(--bg-card-hover, #1f3952);
+      border-color: var(--accent, #4ecdc4);
+      color: var(--text-main, #ffffff);
+      outline: none;
+    }
+
+    #toastyy-bar-deck .tmd-track-item.active {
+      background: var(--accent, #4ecdc4);
+      color: var(--accent-ink, #06181a);
+      border-color: var(--accent, #4ecdc4);
+      font-weight: 700;
+    }
+
+    @media (max-width: 720px) {
+      #toastyy-bar-deck {
+        width: 100%;
+        justify-content: flex-start;
+      }
+      #toastyy-bar-deck .tmd-title-box {
+        width: 135px;
+      }
+      #toastyy-bar-deck #toast-seek {
+        width: 48px;
+      }
+      #toastyy-bar-deck #toast-volume {
+        width: 44px;
+      }
+      #toastyy-bar-deck .tmd-fx-combo {
+        grid-template-columns: 1fr;
+      }
+      #toastyy-bar-deck .tmd-dropdown {
+        right: auto;
+        left: 0;
+      }
+    }
+  `;
+
+  function shuffleArray(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  function prettifyTrackName(pathOrFile) {
+    const base = String(pathOrFile || "").replace(/^music\//i, "").replace(/\.mp3$/i, "");
+    return base
+      .replace(/[_-]+/g, " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+
+  function buildAmbientBank() {
+    const seen = new Set();
+    const out = [];
+    const zones = typeof FISHING_ZONES !== "undefined" && Array.isArray(FISHING_ZONES)
+      ? FISHING_ZONES
+      : [{ id: "pier", name: "Home Pier", tracks: ["music/painted_sky.mp3", "music/chill.mp3"] }];
+
+    for (const z of zones) {
+      const tracks = Array.isArray(z.tracks) ? z.tracks : [];
+      for (const src of tracks) {
+        if (seen.has(src)) continue;
+        seen.add(src);
+        out.push({
+          src,
+          label: `${prettifyTrackName(src)} — ${z.name}`,
+          zoneId: z.id,
+          zoneName: z.name
+        });
+      }
+    }
+    return out;
+  }
+
+  function buildBeatsBank() {
+    return shuffleArray(BEATS_FILES).map((filename) => ({
+      src: encodeURI(`music/${filename}`),
+      label: filename.replace(/\.mp3$/i, "")
+    }));
+  }
+
+  function loadPrefs() {
+    let volume = 55;
+    let mode = "ambient";
+    let muted = false;
+    let userPaused = false;
+
+    try {
+      const legacy = localStorage.getItem(LEGACY_VOL_KEY);
+      if (legacy !== null && Number.isFinite(Number(legacy))) {
+        volume = Math.max(0, Math.min(100, Number(legacy)));
+      }
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          if (parsed.mode === "ambient" || parsed.mode === "beats") mode = parsed.mode;
+          if (Number.isFinite(Number(parsed.volume))) volume = Math.max(0, Math.min(100, Number(parsed.volume)));
+          if (typeof parsed.muted === "boolean") muted = parsed.muted;
+          if (typeof parsed.userPaused === "boolean") userPaused = parsed.userPaused;
+        }
+      }
+    } catch (_) {}
+
+    return { mode, volume, muted, userPaused };
+  }
+
+  let mounted = false;
+  let pendingZoneCall = null;
+  let deckApi = null;
+
+  function mountDeck(host) {
+    if (mounted || !host) return;
+    mounted = true;
+
+    if (!document.getElementById("toastyy-music-deck-style")) {
+      const style = document.createElement("style");
+      style.id = "toastyy-music-deck-style";
+      style.textContent = DECK_CSS;
+      document.head.appendChild(style);
+    }
+
+    host.innerHTML = `
+      <div class="tmd-modes" role="group" aria-label="Music Mode">
+        <button id="mode-ambient-btn" type="button" class="tmd-pill is-active">Ambient</button>
+        <button id="mode-beats-btn" type="button" class="tmd-pill">Toastyy Beats</button>
+      </div>
+      <div id="toast-now-playing-box" class="tmd-title-box" title="Loading..."><span id="toast-now-playing">Loading...</span></div>
+      <canvas id="toast-eq-canvas" width="52" height="14" aria-hidden="true"></canvas>
+      <div class="tmd-controls">
+        <button id="toast-prev-btn" type="button" class="tmd-btn" title="Previous">Prev</button>
+        <button id="toast-play-toggle" type="button" class="tmd-btn">Play</button>
+        <button id="toast-next-btn" type="button" class="tmd-btn" title="Next">Next</button>
+        <input id="toast-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Seek" />
+        <button id="toast-mute-btn" type="button" class="tmd-btn tmd-mute-btn" title="Mute / Unmute Music" aria-label="Mute or unmute music">🔊</button>
+        <input id="toast-volume" type="range" min="0" max="100" value="55" step="1" aria-label="Music Volume" />
+        <button id="toast-fx-btn" type="button" class="tmd-btn" aria-expanded="false" aria-controls="toast-fx-xy-dropdown">FX</button>
+        <button id="toast-list-btn" type="button" class="tmd-btn" aria-expanded="false" aria-controls="toast-music-dropdown">List</button>
+        <audio id="toast-audio" preload="metadata" playsinline></audio>
+      </div>
+
+      <div id="toast-fx-xy-dropdown" class="tmd-dropdown">
+        <div class="tmd-drawer-head">
+          <span>X/Y PAD &amp; FX RACK</span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" id="xy-reset-btn" class="tmd-btn">Reset XY</button>
+            <button type="button" id="fx-reset-btn" class="tmd-btn">Flat FX</button>
+          </div>
+        </div>
+        <div class="tmd-fx-combo">
+          <div class="tmd-xy-section">
+            <div id="xy-pad" class="tmd-xy-pad" role="slider" aria-label="X Speed and Y Tone Pad" tabindex="0">
+              <div id="xy-puck" class="tmd-xy-puck"></div>
+            </div>
+            <div class="tmd-xy-readout">
+              <span id="xy-speed-readout">SPD 1.00x</span>
+              <span id="xy-tone-readout">TONE 0%</span>
+            </div>
+          </div>
+          <div class="tmd-knob-grid">
+            <div class="tmd-knob-slot">
+              <div id="knob-hpf" class="tmd-knob-dial" role="slider" tabindex="0" aria-label="High Pass Filter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <span class="tmd-knob-name">HI-PASS</span>
+              <span id="val-hpf" class="tmd-knob-val">20Hz</span>
+            </div>
+            <div class="tmd-knob-slot">
+              <div id="knob-lpf" class="tmd-knob-dial" role="slider" tabindex="0" aria-label="Low Pass Filter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+              <span class="tmd-knob-name">LOW-PASS</span>
+              <span id="val-lpf" class="tmd-knob-val">20kHz</span>
+            </div>
+            <div class="tmd-knob-slot">
+              <div id="knob-reverb" class="tmd-knob-dial" role="slider" tabindex="0" aria-label="Reverb" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <span class="tmd-knob-name">REVERB</span>
+              <span id="val-reverb" class="tmd-knob-val">0%</span>
+            </div>
+            <div class="tmd-knob-slot">
+              <div id="knob-bass" class="tmd-knob-dial" role="slider" tabindex="0" aria-label="Bass Boost" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <span class="tmd-knob-name">BASS</span>
+              <span id="val-bass" class="tmd-knob-val">+0.0dB</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast-music-dropdown" class="tmd-dropdown">
+        <div class="tmd-drawer-head">
+          <span id="toast-list-title">AMBIENT TRACKS</span>
+          <span id="toast-time-readout" class="tmd-time">0:00 / 0:00</span>
+        </div>
+        <div class="tmd-track-list" id="toast-track-list"></div>
+      </div>
+    `;
+
+    const audio = host.querySelector("#toast-audio");
+    const playBtn = host.querySelector("#toast-play-toggle");
+    const prevBtn = host.querySelector("#toast-prev-btn");
+    const nextBtn = host.querySelector("#toast-next-btn");
+    const muteBtn = host.querySelector("#toast-mute-btn");
+    const fxBtn = host.querySelector("#toast-fx-btn");
+    const listBtn = host.querySelector("#toast-list-btn");
+    const modeAmbientBtn = host.querySelector("#mode-ambient-btn");
+    const modeBeatsBtn = host.querySelector("#mode-beats-btn");
+    const fxXyDropdown = host.querySelector("#toast-fx-xy-dropdown");
+    const listDropdown = host.querySelector("#toast-music-dropdown");
+    const listTitle = host.querySelector("#toast-list-title");
+    const listEl = host.querySelector("#toast-track-list");
+    const nowPlayingBox = host.querySelector("#toast-now-playing-box");
+    const nowPlaying = host.querySelector("#toast-now-playing");
+    const timeReadout = host.querySelector("#toast-time-readout");
+    const seek = host.querySelector("#toast-seek");
+    const volSlider = host.querySelector("#toast-volume");
+    const eqCanvas = host.querySelector("#toast-eq-canvas");
+
+    const prefs = loadPrefs();
+    const banks = {
+      ambient: buildAmbientBank(),
+      beats: buildBeatsBank()
+    };
+
+    const state = {
+      mode: prefs.mode,
+      volume: prefs.volume,
+      muted: prefs.muted,
+      userPaused: prefs.userPaused,
+      index: { ambient: 0, beats: 0 },
+      activeZoneId: (pendingZoneCall && pendingZoneCall.zoneId) || "pier",
+      hasGesture: false,
+      pausedForTab: false,
+      loadedKey: ""
+    };
+
+    let xyNormX = 0;
+    let xyNormY = 0;
+    let draggingXY = false;
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify({
+          mode: state.mode,
+          volume: state.volume,
+          muted: state.muted,
+          userPaused: state.userPaused
+        }));
+      } catch (_) {}
+    }
+
+    function activeBank() {
+      return banks[state.mode] || banks.ambient;
+    }
+
+    function isFxOff() {
+      if (window.ToastyyFX && typeof window.ToastyyFX.getFx === "function") {
+        return window.ToastyyFX.getFx() === "off";
+      }
+      return document.documentElement.dataset.fx === "off";
+    }
+
+    // Web Audio FX + Master Gain (essential on iOS where HTMLAudioElement.volume is read-only)
+    const meter = {
+      actx: null,
+      analyser: null,
+      freqData: null,
+      sourceNode: null,
+      hpfNode: null,
+      lpfNode: null,
+      bassNode: null,
+      dryGain: null,
+      wetGain: null,
+      masterGain: null,
+      convolverNode: null,
+      fxParams: { hpf: 0, lpf: 1, reverb: 0, bass: 0 },
+
+      createReverbBuffer(actx) {
+        const sr = actx.sampleRate;
+        const len = Math.floor(sr * 1.8);
+        const buf = actx.createBuffer(2, len, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = buf.getChannelData(ch);
+          for (let i = 0; i < len; i++) {
+            const decay = Math.pow(1 - i / len, 2.1);
+            data[i] = ((Math.random() * 2 - 1) * 0.7 + Math.sin(i * 0.03) * 0.15) * decay;
+          }
+        }
+        return buf;
+      },
+
+      applyFxToNodes() {
+        if (!this.actx || !this.hpfNode || !this.lpfNode || !this.bassNode || !this.dryGain || !this.wetGain) return;
+        const now = this.actx.currentTime;
+        const hpfFreq = 20 * Math.pow(2500 / 20, this.fxParams.hpf);
+        const lpfFreq = 200 * Math.pow(20000 / 200, this.fxParams.lpf);
+        const bassDb = this.fxParams.bass * 14;
+        const revMix = this.fxParams.reverb * 0.75;
+
+        this.hpfNode.frequency.setTargetAtTime(hpfFreq, now, 0.015);
+        this.lpfNode.frequency.setTargetAtTime(lpfFreq, now, 0.015);
+        this.bassNode.gain.setTargetAtTime(bassDb, now, 0.015);
+        this.wetGain.gain.setTargetAtTime(revMix, now, 0.02);
+        this.dryGain.gain.setTargetAtTime(1 - revMix * 0.15, now, 0.02);
+      },
+
+      applyMasterGain(gainVal, instant = false) {
+        if (!this.actx || !this.masterGain) return;
+        const clamped = Math.max(0, Math.min(1, Number(gainVal) || 0));
+        const now = this.actx.currentTime;
+        if (instant) {
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(clamped, now);
+        } else {
+          this.masterGain.gain.setTargetAtTime(clamped, now, 0.015);
+        }
+      },
+
+      setFxParam(key, normVal) {
+        this.fxParams[key] = Math.max(0, Math.min(1, Number(normVal) || 0));
+        if (this.sourceNode) {
+          if (this.actx && this.actx.state === "suspended") this.actx.resume().catch(() => {});
+          this.applyFxToNodes();
+        }
+      },
+
+      ensureGraph() {
+        if (window.location.protocol === "file:") return false;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        try {
+          if (!this.actx) this.actx = new AudioCtx();
+          if (!this.sourceNode) {
+            this.sourceNode = this.actx.createMediaElementSource(audio);
+            this.hpfNode = this.actx.createBiquadFilter();
+            this.hpfNode.type = "highpass";
+            this.hpfNode.Q.value = 0.7;
+
+            this.lpfNode = this.actx.createBiquadFilter();
+            this.lpfNode.type = "lowpass";
+            this.lpfNode.Q.value = 0.7;
+
+            this.bassNode = this.actx.createBiquadFilter();
+            this.bassNode.type = "lowshelf";
+            this.bassNode.frequency.value = 115;
+
+            this.dryGain = this.actx.createGain();
+            this.wetGain = this.actx.createGain();
+            this.convolverNode = this.actx.createConvolver();
+            this.convolverNode.buffer = this.createReverbBuffer(this.actx);
+
+            this.analyser = this.actx.createAnalyser();
+            this.analyser.fftSize = 256;
+            this.analyser.smoothingTimeConstant = 0.25;
+            this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+            this.masterGain = this.actx.createGain();
+
+            this.sourceNode.connect(this.hpfNode);
+            this.hpfNode.connect(this.lpfNode);
+            this.lpfNode.connect(this.bassNode);
+
+            this.bassNode.connect(this.dryGain);
+            this.dryGain.connect(this.analyser);
+
+            this.bassNode.connect(this.convolverNode);
+            this.convolverNode.connect(this.wetGain);
+            this.wetGain.connect(this.analyser);
+
+            this.analyser.connect(this.masterGain);
+            this.masterGain.connect(this.actx.destination);
+
+            this.applyFxToNodes();
+            applyOutputGain(true);
+          }
+          if (this.actx && this.actx.state === "suspended") {
+            this.actx.resume().catch(() => {});
+          }
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+    };
+
+    function applyOutputGain(instant = false) {
+      const effective = state.muted || state.volume <= 0 ? 0 : state.volume / 100;
+      audio.muted = effective <= 0.0005;
+      if (meter.sourceNode && meter.masterGain) {
+        try { audio.volume = 1; } catch (_) {}
+        meter.applyMasterGain(effective, instant);
+      } else {
+        try { audio.volume = effective; } catch (_) {}
+      }
+
+      if (muteBtn) {
+        muteBtn.textContent = effective <= 0.0005 ? "🔇" : "🔊";
+        muteBtn.setAttribute("aria-pressed", String(effective <= 0.0005));
+      }
+      if (volSlider && Number(volSlider.value) !== state.volume) {
+        volSlider.value = String(state.volume);
+      }
+    }
+
+    function updateModePills() {
+      const isBeats = state.mode === "beats";
+      modeAmbientBtn.classList.toggle("is-active", !isBeats);
+      modeBeatsBtn.classList.toggle("is-active", isBeats);
+      listTitle.textContent = isBeats ? "TOASTYY BEATS" : "AMBIENT TRACKS";
+    }
+
+    function closeAllDropdowns() {
+      fxXyDropdown.classList.remove("open");
+      listDropdown.classList.remove("open");
+      fxBtn.setAttribute("aria-expanded", "false");
+      listBtn.setAttribute("aria-expanded", "false");
+      clearRowMarquee();
+    }
+
+    function fmtTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    // ---------- 8fps (125ms) Marquee for Now-Playing + Dropdown Track Rows (matches toastyy.art) ----------
+    let pillScrollOffset = 0;
+    let pillPauseTicks = 8;
+    let pillShouldScroll = false;
+
+    let activeMarqueeRow = null;
+    let activeMarqueeInner = null;
+    let rowScrollOffset = 0;
+    let rowPauseTicks = 6;
+    let rowShouldScroll = false;
+
+    function clearRowMarquee() {
+      if (activeMarqueeInner) {
+        activeMarqueeInner.style.transform = "translate3d(0px, 0, 0)";
+      }
+      activeMarqueeRow = null;
+      activeMarqueeInner = null;
+      rowScrollOffset = 0;
+      rowPauseTicks = 6;
+      rowShouldScroll = false;
+    }
+
+    function startRowMarquee(row, inner) {
+      if (activeMarqueeInner && activeMarqueeInner !== inner) {
+        activeMarqueeInner.style.transform = "translate3d(0px, 0, 0)";
+      }
+      activeMarqueeRow = row;
+      activeMarqueeInner = inner;
+      rowScrollOffset = 0;
+      rowPauseTicks = 6;
+      const avail = Math.max(0, row.clientWidth - 18);
+      rowShouldScroll = inner.scrollWidth > avail + 1;
+      inner.style.transform = "translate3d(0px, 0, 0)";
+    }
+
+    function updatePillMarquee() {
+      nowPlaying.style.transform = "translate3d(0px, 0, 0)";
+      pillScrollOffset = 0;
+      pillPauseTicks = 8;
+      const avail = Math.max(0, nowPlayingBox.clientWidth - 12);
+      pillShouldScroll = nowPlaying.scrollWidth > avail + 1;
+    }
+
+    // Single lightweight 8fps (125ms) tick driving both now-playing & active/hovered track row
+    setInterval(() => {
+      if (document.hidden) return;
+
+      if (pillShouldScroll) {
+        if (pillPauseTicks > 0) {
+          pillPauseTicks--;
+        } else {
+          const maxTravel = nowPlaying.scrollWidth - Math.max(0, nowPlayingBox.clientWidth - 12);
+          if (maxTravel <= 0) {
+            pillShouldScroll = false;
+            nowPlaying.style.transform = "translate3d(0px, 0, 0)";
+          } else {
+            pillScrollOffset += 4;
+            if (pillScrollOffset >= maxTravel + 16) {
+              pillScrollOffset = 0;
+              pillPauseTicks = 10;
+            }
+            nowPlaying.style.transform = `translate3d(${-pillScrollOffset}px, 0, 0)`;
+          }
+        }
+      }
+
+      if (rowShouldScroll && activeMarqueeRow && activeMarqueeInner && activeMarqueeRow.isConnected && listDropdown.classList.contains("open")) {
+        if (rowPauseTicks > 0) {
+          rowPauseTicks--;
+        } else {
+          const maxRowTravel = activeMarqueeInner.scrollWidth - Math.max(0, activeMarqueeRow.clientWidth - 18);
+          if (maxRowTravel <= 0) {
+            rowShouldScroll = false;
+            activeMarqueeInner.style.transform = "translate3d(0px, 0, 0)";
+          } else {
+            rowScrollOffset += 4;
+            if (rowScrollOffset >= maxRowTravel + 16) {
+              rowScrollOffset = 0;
+              rowPauseTicks = 8;
+            }
+            activeMarqueeInner.style.transform = `translate3d(${-rowScrollOffset}px, 0, 0)`;
+          }
+        }
+      }
+    }, 125);
+
+    window.addEventListener("resize", () => {
+      updatePillMarquee();
+      if (activeMarqueeRow && activeMarqueeInner && listDropdown.classList.contains("open")) {
+        startRowMarquee(activeMarqueeRow, activeMarqueeInner);
+      }
+    });
+
+    function renderList() {
+      clearRowMarquee();
+      const bank = activeBank();
+      const curIdx = state.index[state.mode] || 0;
+      const frag = document.createDocumentFragment();
+      let activeBtn = null;
+      let activeInner = null;
+
+      bank.forEach((track, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tmd-track-item" + (i === curIdx ? " active" : "");
+        btn.title = track.label;
+
+        const inner = document.createElement("span");
+        inner.className = "tmd-track-item-inner";
+        inner.textContent = `${i + 1}. ${track.label}`;
+        btn.appendChild(inner);
+
+        if (i === curIdx) {
+          activeBtn = btn;
+          activeInner = inner;
+        }
+
+        btn.addEventListener("mouseenter", () => startRowMarquee(btn, inner));
+        btn.addEventListener("focus", () => startRowMarquee(btn, inner));
+        btn.addEventListener("mouseleave", () => {
+          if (activeMarqueeRow === btn) {
+            if (activeBtn && activeInner && activeBtn !== btn) {
+              startRowMarquee(activeBtn, activeInner);
+            } else {
+              clearRowMarquee();
+            }
+          }
+        });
+        btn.addEventListener("blur", () => {
+          if (activeMarqueeRow === btn) clearRowMarquee();
+        });
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          state.hasGesture = true;
+          state.userPaused = false;
+          if (state.muted) {
+            state.muted = false;
+            if (state.volume <= 0) state.volume = 50;
+            applyOutputGain(true);
+          }
+          selectTrack(i, true);
+          savePrefs();
+        });
+        frag.appendChild(btn);
+      });
+
+      listEl.replaceChildren(frag);
+
+      // Start scrolling the currently active track row automatically if it overflows
+      if (activeBtn && activeInner) {
+        requestAnimationFrame(() => {
+          if (listDropdown.classList.contains("open")) {
+            startRowMarquee(activeBtn, activeInner);
+          }
+        });
+      }
+    }
+
+    function playCurrent() {
+      if (document.hidden) {
+        state.pausedForTab = true;
+        return;
+      }
+      meter.ensureGraph();
+      applyOutputGain(false);
+      audio.playbackRate = Number((1 + xyNormX * 0.35).toFixed(2));
+      if ("preservesPitch" in audio) audio.preservesPitch = false;
+
+      const p = audio.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          playBtn.textContent = "Pause";
+          syncEqLoop();
+        }).catch(() => {
+          playBtn.textContent = "Play";
+        });
+      }
+    }
+
+    function selectTrack(index, autoplay) {
+      const bank = activeBank();
+      if (!bank.length) return;
+      const normIdx = ((index % bank.length) + bank.length) % bank.length;
+      state.index[state.mode] = normIdx;
+      const track = bank[normIdx];
+      const key = `${state.mode}:${track.src}`;
+
+      if (state.loadedKey !== key) {
+        state.loadedKey = key;
+        audio.pause();
+        audio.src = track.src;
+        audio.currentTime = 0;
+        seek.value = 0;
+        timeReadout.textContent = "0:00 / 0:00";
+      }
+
+      nowPlaying.textContent = track.label;
+      nowPlayingBox.title = track.label;
+      requestAnimationFrame(updatePillMarquee);
+      if (listDropdown.classList.contains("open")) renderList();
+
+      if (autoplay) {
+        playCurrent();
+      } else {
+        playBtn.textContent = audio.paused ? "Play" : "Pause";
+      }
+    }
+
+    function pickAmbientIndexForZone(zoneId, { avoidCurrent = false } = {}) {
+      const bank = banks.ambient;
+      const matches = [];
+      for (let i = 0; i < bank.length; i++) {
+        if (bank[i].zoneId === zoneId) matches.push(i);
+      }
+      if (!matches.length) return 0;
+      const curIdx = state.index.ambient;
+      const pool = avoidCurrent && matches.length > 1
+        ? matches.filter((i) => i !== curIdx)
+        : matches;
+      const chosen = pool.length ? pool : matches;
+      return chosen[Math.floor(Math.random() * chosen.length)];
+    }
+
+    function switchMode(nextMode, { autoplay = true } = {}) {
+      if (nextMode !== "ambient" && nextMode !== "beats") return;
+      state.hasGesture = true;
+      const changed = state.mode !== nextMode;
+      state.mode = nextMode;
+      state.userPaused = false;
+      if (autoplay && state.muted) {
+        state.muted = false;
+        if (state.volume <= 0) state.volume = 50;
+        applyOutputGain(true);
+      }
+      updateModePills();
+
+      if (nextMode === "ambient") {
+        const curTrack = banks.ambient[state.index.ambient];
+        if (!curTrack || curTrack.zoneId !== state.activeZoneId) {
+          state.index.ambient = pickAmbientIndexForZone(state.activeZoneId);
+        }
+      }
+
+      if (changed || !audio.src) {
+        selectTrack(state.index[state.mode], autoplay);
+      } else if (autoplay && audio.paused) {
+        playCurrent();
+      }
+      if (listDropdown.classList.contains("open")) renderList();
+      savePrefs();
+    }
+
+    function onZoneChange(zoneId, { forceNewTrack = false } = {}) {
+      state.activeZoneId = zoneId || "pier";
+      const curTrack = banks.ambient[state.index.ambient];
+      const sameZone = curTrack && curTrack.zoneId === state.activeZoneId;
+
+      if (state.mode !== "ambient") {
+        if (!sameZone) state.index.ambient = pickAmbientIndexForZone(state.activeZoneId);
+        return;
+      }
+
+      if (sameZone && !forceNewTrack && state.loadedKey) {
+        if (state.hasGesture && !state.userPaused && !state.muted && audio.paused && !document.hidden) {
+          playCurrent();
+        }
+        return;
+      }
+
+      const nextIdx = pickAmbientIndexForZone(state.activeZoneId, { avoidCurrent: forceNewTrack });
+      const shouldPlay = state.hasGesture && !state.userPaused && !state.muted && !document.hidden;
+      selectTrack(nextIdx, shouldPlay);
+    }
+
+    function onUserGesture() {
+      state.hasGesture = true;
+      if (meter.actx && meter.actx.state === "suspended") {
+        meter.actx.resume().catch(() => {});
+      }
+      if (!state.userPaused && !state.muted && audio.paused && !document.hidden) {
+        if (!audio.src) selectTrack(state.index[state.mode], true);
+        else playCurrent();
+      }
+    }
+
+    function setVolume(pct) {
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      state.volume = clamped;
+      if (clamped > 0 && state.muted) state.muted = false;
+      applyOutputGain(false);
+      savePrefs();
+    }
+
+    function toggleMute() {
+      state.muted = !state.muted;
+      if (!state.muted && state.volume <= 0) state.volume = 50;
+      applyOutputGain(true);
+      savePrefs();
+    }
+
+    // Bind controls
+    modeAmbientBtn.addEventListener("click", (e) => { e.stopPropagation(); switchMode("ambient", { autoplay: true }); });
+    modeBeatsBtn.addEventListener("click", (e) => { e.stopPropagation(); switchMode("beats", { autoplay: true }); });
+
+    playBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.hasGesture = true;
+      if (!audio.src) selectTrack(state.index[state.mode], false);
+      if (audio.paused) {
+        state.userPaused = false;
+        if (state.muted) {
+          state.muted = false;
+          if (state.volume <= 0) state.volume = 50;
+          applyOutputGain(true);
+        }
+        playCurrent();
+      } else {
+        state.userPaused = true;
+        audio.pause();
+        playBtn.textContent = "Play";
+      }
+      savePrefs();
+    });
+
+    prevBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.hasGesture = true;
+      selectTrack((state.index[state.mode] || 0) - 1, !audio.paused && !state.userPaused);
+    });
+
+    nextBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.hasGesture = true;
+      selectTrack((state.index[state.mode] || 0) + 1, !audio.paused && !state.userPaused);
+    });
+
+    muteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.hasGesture = true;
+      toggleMute();
+    });
+
+    volSlider.addEventListener("input", (e) => {
+      state.hasGesture = true;
+      setVolume(e.target.value);
+    });
+
+    seek.addEventListener("input", () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      audio.currentTime = (Number(seek.value) / 100) * audio.duration;
+    });
+
+    audio.addEventListener("play", () => { playBtn.textContent = "Pause"; syncEqLoop(); });
+    audio.addEventListener("pause", () => { playBtn.textContent = "Play"; syncEqLoop(); });
+    audio.addEventListener("timeupdate", () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      seek.value = (audio.currentTime / audio.duration) * 100;
+      timeReadout.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
+    });
+    audio.addEventListener("ended", () => {
+      if (state.mode === "ambient") {
+        const nextIdx = pickAmbientIndexForZone(state.activeZoneId, { avoidCurrent: true });
+        selectTrack(nextIdx, !state.userPaused);
+      } else {
+        selectTrack((state.index.beats || 0) + 1, !state.userPaused);
+      }
+    });
+
+    // Tab visibility pause/resume
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (!audio.paused) {
+          state.pausedForTab = true;
+          audio.pause();
+        }
+        if (meter.actx && meter.actx.state === "running") meter.actx.suspend().catch(() => {});
+      } else {
+        if (meter.actx && meter.actx.state === "suspended") meter.actx.resume().catch(() => {});
+        if (state.pausedForTab) {
+          state.pausedForTab = false;
+          if (!state.userPaused && !state.muted) playCurrent();
+        }
+      }
+      syncEqLoop();
+    });
+
+    // First gesture unlock
+    const handleFirstGesture = (e) => {
+      if (host.contains(e.target)) return;
+      onUserGesture();
+      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("keydown", handleFirstGesture);
+    };
+    window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
+    window.addEventListener("keydown", handleFirstGesture, { passive: true });
+
+    // XY Pad
+    const xyPad = host.querySelector("#xy-pad");
+    const xyPuck = host.querySelector("#xy-puck");
+    const xyResetBtn = host.querySelector("#xy-reset-btn");
+    const xySpeedReadout = host.querySelector("#xy-speed-readout");
+    const xyToneReadout = host.querySelector("#xy-tone-readout");
+
+    function applyXYPad(nx, ny) {
+      xyNormX = Math.max(-1, Math.min(1, nx));
+      xyNormY = Math.max(-1, Math.min(1, ny));
+      xyPuck.style.left = `${(xyNormX * 0.5 + 0.5) * 100}%`;
+      xyPuck.style.top = `${(-xyNormY * 0.5 + 0.5) * 100}%`;
+      const rate = Number((1 + xyNormX * 0.35).toFixed(2));
+      audio.playbackRate = rate;
+      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      const tonePct = Math.round(xyNormY * 100);
+      xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;
+      xyToneReadout.textContent = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
+    }
+
+    function updateXYFromClient(clientX, clientY) {
+      const rect = xyPad.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      applyXYPad(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
+    }
+
+    xyPad.addEventListener("pointerdown", (e) => {
+      draggingXY = true;
+      xyPad.setPointerCapture(e.pointerId);
+      updateXYFromClient(e.clientX, e.clientY);
+    });
+    xyPad.addEventListener("pointermove", (e) => { if (draggingXY) updateXYFromClient(e.clientX, e.clientY); });
+    xyPad.addEventListener("pointerup", () => { draggingXY = false; });
+    xyPad.addEventListener("pointercancel", () => { draggingXY = false; });
+    xyPad.addEventListener("dblclick", () => applyXYPad(0, 0));
+    xyResetBtn.addEventListener("click", (e) => { e.stopPropagation(); applyXYPad(0, 0); });
+    applyXYPad(0, 0);
+
+    // FX Knobs
+    const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0 };
+    const knobConfigs = [
+      {
+        id: "hpf", el: host.querySelector("#knob-hpf"), valEl: host.querySelector("#val-hpf"),
+        format: (v) => {
+          const hz = Math.round(20 * Math.pow(2500 / 20, v));
+          return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}Hz`;
+        }
+      },
+      {
+        id: "lpf", el: host.querySelector("#knob-lpf"), valEl: host.querySelector("#val-lpf"),
+        format: (v) => {
+          const hz = Math.round(200 * Math.pow(20000 / 200, v));
+          return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}Hz`;
+        }
+      },
+      {
+        id: "reverb", el: host.querySelector("#knob-reverb"), valEl: host.querySelector("#val-reverb"),
+        format: (v) => `${Math.round(v * 100)}%`
+      },
+      {
+        id: "bass", el: host.querySelector("#knob-bass"), valEl: host.querySelector("#val-bass"),
+        format: (v) => `+${(v * 14).toFixed(1)}dB`
+      }
+    ];
+
+    function setKnobValue(cfg, norm, userInitiated = false) {
+      const clamped = Math.max(0, Math.min(1, norm));
+      knobState[cfg.id] = clamped;
+      cfg.el.style.setProperty("--angle", `${(-135 + clamped * 270).toFixed(1)}deg`);
+      cfg.el.setAttribute("aria-valuenow", String(Math.round(clamped * 100)));
+      cfg.valEl.textContent = cfg.format(clamped);
+      if (userInitiated) meter.ensureGraph();
+      meter.setFxParam(cfg.id, clamped);
+    }
+
+    function resetAllKnobs(userInitiated = false) {
+      setKnobValue(knobConfigs[0], 0, userInitiated);
+      setKnobValue(knobConfigs[1], 1, userInitiated);
+      setKnobValue(knobConfigs[2], 0, userInitiated);
+      setKnobValue(knobConfigs[3], 0, userInitiated);
+    }
+
+    knobConfigs.forEach((cfg) => {
+      let startY = 0;
+      let startVal = 0;
+      cfg.el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startY = e.clientY;
+        startVal = knobState[cfg.id];
+        cfg.el.classList.add("is-dragging");
+        cfg.el.setPointerCapture(e.pointerId);
+      });
+      cfg.el.addEventListener("pointermove", (e) => {
+        if (!cfg.el.classList.contains("is-dragging")) return;
+        setKnobValue(cfg, startVal + (startY - e.clientY) / 85, true);
+      });
+      const endDrag = () => cfg.el.classList.remove("is-dragging");
+      cfg.el.addEventListener("pointerup", endDrag);
+      cfg.el.addEventListener("pointercancel", endDrag);
+      cfg.el.addEventListener("dblclick", () => setKnobValue(cfg, cfg.id === "lpf" ? 1 : 0, true));
+    });
+
+    host.querySelector("#fx-reset-btn").addEventListener("click", (e) => { e.stopPropagation(); resetAllKnobs(true); });
+    resetAllKnobs(false);
+
+    // Dropdown toggles
+    function toggleDropdown(target) {
+      const openFxXy = target === "fx-xy" ? !fxXyDropdown.classList.contains("open") : false;
+      const openList = target === "list" ? !listDropdown.classList.contains("open") : false;
+      fxXyDropdown.classList.toggle("open", openFxXy);
+      listDropdown.classList.toggle("open", openList);
+      fxBtn.setAttribute("aria-expanded", String(openFxXy));
+      listBtn.setAttribute("aria-expanded", String(openList));
+      if (openList) renderList();
+      else clearRowMarquee();
+    }
+
+    fxBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleDropdown("fx-xy"); });
+    listBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleDropdown("list"); });
+    fxXyDropdown.addEventListener("click", (e) => e.stopPropagation());
+    listDropdown.addEventListener("click", (e) => e.stopPropagation());
+    document.addEventListener("click", () => closeAllDropdowns());
+
+    // 8-FPS Mini EQ Visualizer
+    let eqRaf = 0;
+    const eqCtx = eqCanvas.getContext("2d");
+    const eqBarCount = 8;
+    const eqHeights = new Array(eqBarCount).fill(0.12);
+    let lastEq = 0;
+
+    function getThemeColor(varName, fallback) {
+      return getComputedStyle(document.body).getPropertyValue(varName).trim() ||
+        getComputedStyle(document.documentElement).getPropertyValue(varName).trim() ||
+        fallback;
+    }
+
+    function drawStaticEq() {
+      const w = eqCanvas.width;
+      const h = eqCanvas.height;
+      eqCtx.clearRect(0, 0, w, h);
+      const accentColor = getThemeColor("--accent", "#4ecdc4");
+      const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
+      eqCtx.fillStyle = accentColor;
+      for (let i = 0; i < eqBarCount; i++) {
+        eqHeights[i] = 0.12;
+        const x = Math.round(i * (barW + 2));
+        eqCtx.fillRect(x, h - 3, Math.round(barW), 2);
+      }
+    }
+
+    function renderEq(now) {
+      if (audio.paused || document.hidden || isFxOff()) {
+        eqRaf = 0;
+        drawStaticEq();
+        return;
+      }
+      eqRaf = requestAnimationFrame(renderEq);
+      if (now - lastEq < 1000 / 8) return;
+      lastEq = now;
+
+      const playing = !audio.paused && !state.muted && state.volume > 0;
+      const w = eqCanvas.width;
+      const h = eqCanvas.height;
+      eqCtx.clearRect(0, 0, w, h);
+
+      const hasFreq = playing && meter.analyser && meter.freqData &&
+        meter.actx && meter.actx.state === "running";
+      if (hasFreq) meter.analyser.getByteFrequencyData(meter.freqData);
+
+      const accentColor = getThemeColor("--accent", "#4ecdc4");
+      const fgColor = getThemeColor("--text-main", "#e8f4f8");
+
+      for (let i = 0; i < eqBarCount; i++) {
+        let target = 0.12;
+        if (playing) {
+          if (hasFreq) {
+            const start = Math.floor((i / eqBarCount) * meter.freqData.length * 0.65);
+            const end = Math.max(start + 1, Math.floor(((i + 1) / eqBarCount) * meter.freqData.length * 0.65));
+            let sum = 0;
+            for (let b = start; b < end; b++) sum += meter.freqData[b];
+            target = Math.max(0.16, Math.min(1, (sum / (end - start) / 255) * 1.2));
+          } else {
+            target = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(now * 0.009 + i * 0.55));
+          }
+        }
+        eqHeights[i] = eqHeights[i] * 0.35 + target * 0.65;
+        const bh = Math.max(2, Math.round(eqHeights[i] * (h - 3)));
+        const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
+        const x = Math.round(i * (barW + 2));
+        eqCtx.fillStyle = eqHeights[i] > 0.72 ? fgColor : accentColor;
+        eqCtx.fillRect(x, h - bh - 1, Math.round(barW), bh);
+      }
+    }
+
+    function syncEqLoop() {
+      const shouldRun = !audio.paused && !document.hidden && !isFxOff();
+      if (!shouldRun) {
+        if (eqRaf) { cancelAnimationFrame(eqRaf); eqRaf = 0; }
+        drawStaticEq();
+        return;
+      }
+      if (!eqRaf) {
+        lastEq = 0;
+        eqRaf = requestAnimationFrame(renderEq);
+      }
+    }
+
+    window.addEventListener("toastyy-fx-change", () => syncEqLoop());
+
+    // Initial UI sync
+    updateModePills();
+    applyOutputGain(true);
+    selectTrack(state.index[state.mode], false);
+    drawStaticEq();
+
+    deckApi = {
+      onZoneChange,
+      onUserGesture,
+      switchMode,
+      setVolume,
+      toggleMute,
+      getMode: () => state.mode,
+      isMuted: () => state.muted
+    };
+
+    if (pendingZoneCall) {
+      const { zoneId, opts } = pendingZoneCall;
+      pendingZoneCall = null;
+      onZoneChange(zoneId, opts);
+    } else if (typeof sound !== "undefined" && sound.currentZoneId) {
+      onZoneChange(sound.currentZoneId);
+    }
+  }
+
+  // Expose proxy API immediately so calls before ToastyyFX.init() are queued cleanly
+  window.ToastyyMusicDeck = {
+    onZoneChange(zoneId, opts) {
+      if (deckApi) deckApi.onZoneChange(zoneId, opts);
+      else pendingZoneCall = { zoneId, opts };
+    },
+    onUserGesture() {
+      if (deckApi) deckApi.onUserGesture();
+    },
+    switchMode(mode, opts) {
+      if (deckApi) deckApi.switchMode(mode, opts);
+    },
+    setVolume(pct) {
+      if (deckApi) deckApi.setVolume(pct);
+    },
+    toggleMute() {
+      if (deckApi) deckApi.toggleMute();
+    },
+    getMode() {
+      return deckApi ? deckApi.getMode() : "ambient";
+    },
+    isMuted() {
+      return deckApi ? deckApi.isMuted() : false;
+    }
+  };
+
+  const existingSlot = document.getElementById("toastyy-bar-deck");
+  if (existingSlot) {
+    mountDeck(existingSlot);
+  } else {
+    window.addEventListener("toastyy-bar-mounted", (e) => {
+      const slot = (e && e.detail && e.detail.deckSlot) || document.getElementById("toastyy-bar-deck");
+      mountDeck(slot);
+    });
+  }
+})();

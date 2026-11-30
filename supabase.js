@@ -38,11 +38,12 @@ const CloudSave = {
   setStatus(text, stateClass = "") {
     this._statusText = text;
     this._statusClass = stateClass;
-    const el = document.getElementById("cloud-status-pill");
-    if (!el) return;
-    el.textContent = text;
-    el.classList.remove("cloud-online", "cloud-offline", "cloud-syncing");
-    if (stateClass) el.classList.add(`cloud-${stateClass}`);
+    const els = document.querySelectorAll("#cloud-status-pill, .cloud-status-pill");
+    els.forEach((el) => {
+      el.textContent = text;
+      el.classList.remove("cloud-online", "cloud-offline", "cloud-syncing");
+      if (stateClass) el.classList.add(`cloud-${stateClass}`);
+    });
   },
 
   syncStatusPill() {

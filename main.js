@@ -85,7 +85,6 @@ class FlyFishingGame {
     document.body.classList.remove("theme-pier", "theme-pond", "theme-lake", "theme-river", "theme-coast", "theme-ocean");
     document.body.classList.add(zone.themeClass);
     document.getElementById("zone-badge").textContent = zone.name;
-    document.getElementById("boat-badge").textContent = getBoatByTier(getCurrentBoatTier()).name;
     sound.playZoneMusic(zoneId);
   }
 
@@ -162,10 +161,23 @@ class FlyFishingGame {
     const el = document.getElementById("cooler-strip");
     if (!el) return;
     const items = GameState.cooler;
+    const sellMult = getSellMultiplier();
     const last = items[items.length - 1];
-    const key = `${items.length}|${last ? last.id + last.value : ""}`;
+    const key = `${items.length}|${sellMult}|${last ? last.id + last.value : ""}`;
     if (key === this._coolerKey) return;
     this._coolerKey = key;
+
+    const sellBtn = document.getElementById("btn-sell-all");
+    if (sellBtn) {
+      if (items.length === 0) {
+        sellBtn.textContent = "Sell Cooler";
+        sellBtn.disabled = true;
+      } else {
+        const total = items.reduce((sum, item) => sum + item.value, 0) * sellMult;
+        sellBtn.textContent = `Sell Cooler ($${total.toFixed(2)})`;
+        sellBtn.disabled = false;
+      }
+    }
 
     el.innerHTML = "";
     const label = document.createElement("span");
@@ -246,18 +258,30 @@ class FlyFishingGame {
     });
 
     const modalOpen = () => document.querySelector(".modal-backdrop:not(.hidden)") !== null;
+    const isTypingTarget = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    };
     window.addEventListener("keydown", (e) => {
-      if (e.code !== "Space" || e.repeat) return;
-      if (document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
+      if (e.code !== "Space") return;
+      if (isTypingTarget()) return;
       if (modalOpen()) return;
+      e.preventDefault();
+      if (e.repeat) return;
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       startHold(e);
     });
     window.addEventListener("keyup", (e) => {
       if (e.code !== "Space") return;
-      if (document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
+      if (isTypingTarget()) return;
+      if (modalOpen()) return;
+      e.preventDefault();
       endHold(e);
     });
+
+    this.initCollapsibleSections();
 
     document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -269,22 +293,15 @@ class FlyFishingGame {
       });
     });
 
-    document.getElementById("btn-sell-all").addEventListener("click", () => this.sellCooler());
+    document.getElementById("btn-sell-all")?.addEventListener("click", () => this.sellCooler());
     document.getElementById("btn-open-book").addEventListener("click", () => this.bookUI.open());
     document.getElementById("btn-open-travel").addEventListener("click", () => this.openTravelModal());
     document.getElementById("btn-open-options").addEventListener("click", () => this.openOptionsModal());
-    document.getElementById("btn-open-angler")?.addEventListener("click", () => this.openAnglerModal());
     document.getElementById("btn-edit-angler")?.addEventListener("click", () => {
       this.company?.closeMenu();
       this.openAnglerModal();
     });
     document.getElementById("btn-angler-random")?.addEventListener("click", () => this.randomizeAngler());
-    document.getElementById("btn-toggle-mute").addEventListener("click", () => {
-      GameState.options.muted = !GameState.options.muted;
-      sound.applyVolumes();
-      this.updateMuteIcon();
-      saveGameToLocal();
-    });
 
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -293,18 +310,15 @@ class FlyFishingGame {
       });
     });
 
-    document.getElementById("opt-music-vol").addEventListener("input", (e) => {
-      GameState.options.musicVol = Number(e.target.value) / 100;
-      sound.applyVolumes();
+    document.getElementById("opt-sfx-vol")?.addEventListener("input", (e) => {
+      const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      GameState.options.sfxVol = pct / 100;
+      const lbl = document.getElementById("sfx-vol-label");
+      if (lbl) lbl.textContent = `${Math.round(pct)}%`;
       saveGameToLocal();
     });
 
-    document.getElementById("opt-sfx-vol").addEventListener("input", (e) => {
-      GameState.options.sfxVol = Number(e.target.value) / 100;
-      saveGameToLocal();
-    });
-
-    document.getElementById("opt-autosell").addEventListener("change", (e) => {
+    document.getElementById("opt-autosell")?.addEventListener("change", (e) => {
       GameState.options.autoSellWhenFull = e.target.checked;
       saveGameToLocal();
     });
@@ -354,53 +368,60 @@ class FlyFishingGame {
       }
     });
 
-    document.getElementById("btn-prestige-reset").addEventListener("click", () => {
-      const earnedPearls = Math.floor(GameState.totalCaughtRun / 25);
-      if (earnedPearls <= 0) {
-        this.showToast("Catch at least 25 fish this run to earn Pearls.");
-        return;
-      }
-      if (!confirm(`Reset run progress for +${earnedPearls} Mastery Pearls?`)) return;
-      const keepPearls = GameState.pearls + earnedPearls;
-      const keepBook = GameState.book;
-      const keepOptions = GameState.options;
-      const keepAllTime = GameState.totalCaughtAllTime;
-      const keepCompany = GameState.company;
-      const keepAngler = GameState.angler;
+    document.getElementById("btn-prestige-reset")?.addEventListener("click", () => this.handlePrestigeReset());
+    document.getElementById("btn-opt-prestige")?.addEventListener("click", () => this.handlePrestigeReset());
+    document.getElementById("btn-hard-reset")?.addEventListener("click", () => this.handleHardReset());
+    document.getElementById("btn-opt-wipe")?.addEventListener("click", () => this.handleHardReset());
+  }
 
-      GameState = createDefaultState();
-      GameState.pearls = keepPearls;
-      GameState.book = keepBook;
-      GameState.options = keepOptions;
-      GameState.totalCaughtAllTime = keepAllTime;
-      GameState.company = keepCompany;
-      GameState.angler = sanitizeAngler(keepAngler);
-      this.resetFishingPhase();
-      saveGameToLocal(true, true);
-      this.company.closeMenu();
-      this.applyZoneTheme(GameState.currentZone);
-      this.renderAll();
-      this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
-    });
+  handlePrestigeReset() {
+    const earnedPearls = Math.floor(GameState.totalCaughtRun / 25);
+    if (earnedPearls <= 0) {
+      this.showToast("Catch at least 25 fish this run to earn Pearls.");
+      return;
+    }
+    if (!confirm(`Reset run progress for +${earnedPearls} Mastery Pearls?`)) return;
+    const keepPearls = GameState.pearls + earnedPearls;
+    const keepBook = GameState.book;
+    const keepOptions = GameState.options;
+    const keepAllTime = GameState.totalCaughtAllTime;
+    const keepCompany = GameState.company;
+    const keepAngler = GameState.angler;
 
-    document.getElementById("btn-hard-reset").addEventListener("click", () => {
-      if (!confirm("Wipe all save data (local & cloud if signed in) and start completely fresh?")) return;
-      GameState = createDefaultState();
-      localStorage.removeItem(SAVE_KEY);
-      if (typeof CloudSave !== "undefined" && CloudSave.user) {
-        CloudSave.pushToCloud(getGameSnapshot());
-      }
-      this.resetFishingPhase();
-      this.applyZoneTheme(GameState.currentZone);
-      this.syncOptionsInputs();
-      this.castDial.markDirty();
-      this.renderAll();
-      this.company.closeMenu();
-      this.company.applyTheme();
-      this.company.updateHud();
-      this.company.ensureSetup();
-      this.showToast("Save wiped.");
-    });
+    GameState = createDefaultState();
+    GameState.pearls = keepPearls;
+    GameState.book = keepBook;
+    GameState.options = keepOptions;
+    GameState.totalCaughtAllTime = keepAllTime;
+    GameState.company = keepCompany;
+    GameState.angler = sanitizeAngler(keepAngler);
+    this.resetFishingPhase();
+    saveGameToLocal(true, true);
+    this.company.closeMenu();
+    document.getElementById("modal-options")?.classList.add("hidden");
+    this.applyZoneTheme(GameState.currentZone);
+    this.renderAll();
+    this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
+  }
+
+  handleHardReset() {
+    if (!confirm("Wipe all save data (local & cloud if signed in) and start completely fresh?")) return;
+    GameState = createDefaultState();
+    localStorage.removeItem(SAVE_KEY);
+    if (typeof CloudSave !== "undefined" && CloudSave.user) {
+      CloudSave.pushToCloud(getGameSnapshot());
+    }
+    this.resetFishingPhase();
+    this.applyZoneTheme(GameState.currentZone);
+    this.syncOptionsInputs();
+    this.castDial.markDirty();
+    this.renderAll();
+    this.company.closeMenu();
+    document.getElementById("modal-options")?.classList.add("hidden");
+    this.company.applyTheme();
+    this.company.updateHud();
+    this.company.ensureSetup();
+    this.showToast("Save wiped.");
   }
 
   handleCastReleased(band, quality = 0.5) {
@@ -650,6 +671,17 @@ class FlyFishingGame {
 
   openOptionsModal() {
     this.syncOptionsInputs();
+    this.company?.renderAccount();
+    const earn = Math.floor(GameState.totalCaughtRun / 25);
+    const pill = document.getElementById("opt-prestige-pill");
+    if (pill) {
+      const bonus = GameState.pearls * 5;
+      pill.textContent = `Pearls: ${GameState.pearls} (+${bonus}%)`;
+    }
+    const pBtn = document.getElementById("btn-opt-prestige");
+    if (pBtn) {
+      pBtn.textContent = earn > 0 ? `Prestige (+${earn} Pearls)` : "Prestige (25+ fish)";
+    }
     document.getElementById("modal-options").classList.remove("hidden");
   }
 
@@ -815,17 +847,15 @@ class FlyFishingGame {
   }
 
   syncOptionsInputs() {
-    document.getElementById("opt-music-vol").value = Math.round(GameState.options.musicVol * 100);
-    document.getElementById("opt-sfx-vol").value = Math.round(GameState.options.sfxVol * 100);
-    document.getElementById("opt-autosell").checked = Boolean(GameState.options.autoSellWhenFull);
+    const sfxPct = Math.round(Math.max(0, Math.min(1, Number.isFinite(GameState.options.sfxVol) ? GameState.options.sfxVol : 0.65)) * 100);
+    const sfxEl = document.getElementById("opt-sfx-vol");
+    if (sfxEl) sfxEl.value = sfxPct;
+    const sfxLbl = document.getElementById("sfx-vol-label");
+    if (sfxLbl) sfxLbl.textContent = `${sfxPct}%`;
+    const autoSellEl = document.getElementById("opt-autosell");
+    if (autoSellEl) autoSellEl.checked = Boolean(GameState.options.autoSellWhenFull);
     const gfxSel = document.getElementById("opt-graphics");
     if (gfxSel && window.ToastyyFX) gfxSel.value = ToastyyFX.getFx();
-    this.updateMuteIcon();
-  }
-
-  updateMuteIcon() {
-    const btn = document.getElementById("btn-toggle-mute");
-    if (btn) btn.textContent = GameState.options.muted ? "🔇" : "🔊";
   }
 
   updateCastButtons() {
@@ -878,15 +908,68 @@ class FlyFishingGame {
     document.getElementById("hud-bait").textContent = `${GameState.bait}`;
     document.getElementById("hud-caught").textContent = `${GameState.totalCaughtRun}`;
     document.getElementById("hud-pearls").textContent = `${GameState.pearls}`;
-    document.getElementById("boat-badge").textContent = getBoatByTier(getCurrentBoatTier()).name;
     this.renderCoolerStrip();
     this.updateTabTitle();
+  }
+
+  initCollapsibleSections() {
+    const storageKey = "flyfishing_collapsed_sections_v1";
+    let collapsed = {};
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) collapsed = JSON.parse(raw) || {};
+    } catch (_) {
+      collapsed = {};
+    }
+
+    const applyState = (sectionId, isCollapsed) => {
+      const panel = document.getElementById(sectionId);
+      if (!panel) return;
+      panel.classList.toggle("collapsed", Boolean(isCollapsed));
+      const btn = panel.querySelector(`.section-collapse-btn[data-section="${sectionId}"]`);
+      if (btn) {
+        btn.setAttribute("aria-expanded", String(!isCollapsed));
+        btn.textContent = isCollapsed ? "▸" : "▾";
+      }
+    };
+
+    const toggleSection = (sectionId) => {
+      const panel = document.getElementById(sectionId);
+      if (!panel) return;
+      const next = !panel.classList.contains("collapsed");
+      collapsed[sectionId] = next;
+      applyState(sectionId, next);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(collapsed));
+      } catch (_) {}
+    };
+
+    document.querySelectorAll("[data-toggle-section]").forEach((header) => {
+      const id = header.getAttribute("data-toggle-section");
+      applyState(id, Boolean(collapsed[id]));
+      header.addEventListener("click", () => toggleSection(id));
+    });
   }
 
   renderShop() {
     const grid = document.getElementById("grid-shop");
     if (!grid) return;
     grid.innerHTML = "";
+
+    const affordableUpgrades = SHOP_CATALOG.filter(
+      (it) => it.category !== "baits" && isShopItemUnlocked(it) && !isShopItemOwned(it) && GameState.cash >= it.cost
+    ).length;
+    const shopBadge = document.getElementById("shop-summary-badge");
+    if (shopBadge) {
+      if (affordableUpgrades > 0) {
+        shopBadge.textContent = `${affordableUpgrades} Available`;
+        shopBadge.classList.remove("hidden");
+        shopBadge.classList.add("is-ready");
+      } else {
+        shopBadge.classList.add("hidden");
+        shopBadge.classList.remove("is-ready");
+      }
+    }
 
     const items = SHOP_CATALOG.filter((it) => it.category === this.shopTab && isShopItemUnlocked(it));
 
@@ -945,10 +1028,37 @@ class FlyFishingGame {
     if (!grid) return;
     grid.innerHTML = "";
 
-    for (const res of RESEARCH_CATALOG) {
-      const done = isResearched(res.id);
+    const total = RESEARCH_CATALOG.length;
+    const remaining = RESEARCH_CATALOG.filter((res) => !isResearched(res.id));
+    const doneCount = total - remaining.length;
+    const readyCount = remaining.filter((res) => (!res.prereq || isResearched(res.prereq)) && GameState.cash >= res.cost).length;
+
+    const badge = document.getElementById("research-summary-badge");
+    if (badge) {
+      badge.classList.remove("hidden");
+      if (remaining.length === 0) {
+        badge.textContent = `All ${total} Complete ✓`;
+        badge.classList.remove("is-ready");
+      } else if (readyCount > 0) {
+        badge.textContent = `${readyCount} Ready • ${doneCount}/${total}`;
+        badge.classList.add("is-ready");
+      } else {
+        badge.textContent = `${remaining.length} Left • ${doneCount}/${total}`;
+        badge.classList.remove("is-ready");
+      }
+    }
+
+    if (remaining.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-panel-note";
+      empty.textContent = "All research complete! Check the Tackle & Boat Store for your unlocked gear.";
+      grid.appendChild(empty);
+      return;
+    }
+
+    for (const res of remaining) {
       const prereqMet = !res.prereq || isResearched(res.prereq);
-      const canAfford = !done && prereqMet && GameState.cash >= res.cost;
+      const canAfford = prereqMet && GameState.cash >= res.cost;
       const prereqObj = res.prereq ? RESEARCH_CATALOG.find((r) => r.id === res.prereq) : null;
 
       const card = document.createElement("div");
@@ -958,13 +1068,13 @@ class FlyFishingGame {
       top.className = "module-top";
       top.innerHTML =
         `<div><h3 class="module-name">${res.name}</h3><p class="module-desc">${res.desc}</p></div>` +
-        `<span class="tier-badge">${done ? "Unlocked" : `$${res.cost}`}</span>`;
+        `<span class="tier-badge">$${res.cost}</span>`;
 
       const meta = document.createElement("div");
       meta.className = "module-meta";
       meta.innerHTML =
         `<span>${prereqObj ? `Req: ${prereqObj.name}` : "No prereq"}</span>` +
-        `<span>${done ? "Complete" : `Cost: $${res.cost}`}</span>`;
+        `<span>Cost: $${res.cost}</span>`;
 
       const actions = document.createElement("div");
       actions.className = "module-actions";
@@ -972,7 +1082,7 @@ class FlyFishingGame {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-accent btn-buy";
-      btn.textContent = done ? "Researched" : !prereqMet ? "Locked" : `Research ($${res.cost})`;
+      btn.textContent = !prereqMet ? "Locked" : `Research ($${res.cost})`;
       btn.disabled = !canAfford;
       btn.addEventListener("click", () => this.buyResearch(res));
       actions.appendChild(btn);

@@ -189,7 +189,7 @@ class CompanyUI {
     this.nameInput.value = co.name || "";
     this.setupModal.classList.remove("hidden");
 
-    const start = co.emblem ? sanitizeEmblem(co.emblem) : randomEmblem();
+    const start = co.emblem ? sanitizeEmblem(co.emblem) : blankEmblem();
     const root = this.$("emblem-editor-root");
     if (!this.editor) {
       this.editor = new EmblemEditor(root, start, (e) => this.onEmblemChange(e));
@@ -291,35 +291,21 @@ class CompanyUI {
       });
       grid.appendChild(b);
     }
-
-    const fx = this.$("fx-row");
-    if (fx) {
-      fx.innerHTML = "";
-      const label = document.createElement("span");
-      label.className = "fx-label";
-      label.textContent = "Graphics & effects";
-      fx.appendChild(label);
-      const cur = ToastyyFX.getFx();
-      for (const [id, text] of [["full", "High"], ["low", "Low"], ["off", "Off"]]) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn ee-btn " + (cur === id ? "btn-accent" : "btn-ghost");
-        btn.textContent = text;
-        btn.addEventListener("click", () => { ToastyyFX.setFx(id); this.renderThemeGrid(); });
-        fx.appendChild(btn);
-      }
-    }
   }
 
   /* ---------- account & cloud save ---------- */
 
   renderAccount() {
-    const box = this.$("account-box");
-    if (!box) return;
-    box.innerHTML = "";
-
+    const boxes = document.querySelectorAll("#account-box, [data-account-box]");
+    if (!boxes.length) return;
     const cloud = typeof CloudSave !== "undefined" ? CloudSave : null;
     if (cloud) cloud.syncStatusPill();
+
+    boxes.forEach((box) => this.renderAccountInto(box, cloud));
+  }
+
+  renderAccountInto(box, cloud) {
+    box.innerHTML = "";
 
     const msg = (text, cls = "") => {
       const d = document.createElement("div");
@@ -347,7 +333,6 @@ class CompanyUI {
 
       const syncBtn = document.createElement("button");
       syncBtn.type = "button";
-      syncBtn.id = "btn-cloud-sync-now";
       syncBtn.className = "btn btn-accent";
       syncBtn.textContent = "Sync Now";
       syncBtn.addEventListener("click", async () => {
@@ -362,7 +347,6 @@ class CompanyUI {
 
       const outBtn = document.createElement("button");
       outBtn.type = "button";
-      outBtn.id = "btn-cloud-logout";
       outBtn.className = "btn btn-ghost";
       outBtn.textContent = "Log Out";
       outBtn.addEventListener("click", async () => {

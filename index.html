@@ -17,6 +17,7 @@
 
   <!-- Audio, water scene & cast timing dial -->
   <script defer src="audio.js"></script>
+  <script defer src="music-deck.js"></script>
   <script defer src="water.js"></script>
   <script defer src="cast.js"></script>
   <script defer src="emblem.js"></script>
@@ -25,388 +26,8 @@
   <!-- Collection book & main game loop -->
   <script defer src="book.js"></script>
   <script defer src="main.js"></script>
-
-  <style>
-    .mode-switch-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: 4px;
-    }
-
-    .mode-pill {
-      padding: 4px 8px;
-      border-radius: 999px;
-      border: 1px solid color-mix(in srgb, var(--border, rgba(148, 163, 184, 0.35)) 65%, var(--accent, #38bdf8) 35%);
-      background: color-mix(in srgb, var(--bg, #0b1926) 80%, #000000 20%);
-      color: var(--fg, var(--ink, #e8f4f8));
-      font-family: inherit;
-      font-size: 11px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .mode-pill.is-active {
-      background: var(--accent, #38bdf8);
-      color: var(--bg, #0b1926);
-      border-color: var(--accent, #38bdf8);
-      font-weight: 700;
-    }
-
-    .top-music-bar {
-      --deck-bg: var(--bg, #0b1926);
-      --deck-fg: var(--fg, var(--ink, #e8f4f8));
-      --deck-accent: var(--accent, #38bdf8);
-      --deck-border: var(--border, rgba(148, 163, 184, 0.35));
-
-      display: none;
-      position: relative;
-      z-index: 45;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px 12px;
-      background: color-mix(in srgb, var(--deck-bg) 88%, var(--deck-accent) 12%);
-      border-bottom: 1px solid color-mix(in srgb, var(--deck-border) 70%, var(--deck-accent) 30%);
-      color: var(--deck-fg);
-      font-size: 12px;
-      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-    }
-
-    .top-music-bar.is-visible {
-      display: flex;
-    }
-
-    .mini-mp3-cluster {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      flex: 1 1 auto;
-      justify-content: flex-end;
-    }
-
-    #toast-now-playing-box {
-      max-width: 190px;
-      overflow: hidden;
-      white-space: nowrap;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--deck-fg);
-    }
-
-    #toast-now-playing {
-      display: inline-block;
-      white-space: nowrap;
-      will-change: transform;
-    }
-
-    #toast-eq-canvas {
-      width: 72px;
-      height: 14px;
-      border-radius: 3px;
-      background: color-mix(in srgb, var(--deck-bg) 82%, #000000 18%);
-      border: 1px solid color-mix(in srgb, var(--deck-border) 65%, var(--deck-accent) 35%);
-      flex-shrink: 0;
-    }
-
-    #toast-seek {
-      width: 72px;
-      accent-color: var(--deck-accent);
-      cursor: pointer;
-    }
-
-    #toast-volume {
-      width: 54px;
-      accent-color: var(--deck-accent);
-      cursor: pointer;
-    }
-
-    .deck-btn {
-      padding: 3px 7px;
-      border-radius: 5px;
-      border: 1px solid color-mix(in srgb, var(--deck-border) 70%, var(--deck-accent) 30%);
-      background: color-mix(in srgb, var(--deck-bg) 78%, var(--deck-accent) 22%);
-      color: var(--deck-fg);
-      font-family: inherit;
-      font-size: 11px;
-      cursor: pointer;
-      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .deck-btn:hover,
-    .deck-btn[aria-expanded="true"] {
-      border-color: var(--deck-accent);
-      color: var(--deck-accent);
-    }
-
-    /* Top Dropdown Drawer */
-    .top-deck-dropdown {
-      display: none;
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      z-index: 50;
-      padding: 10px 14px 12px;
-      background: color-mix(in srgb, var(--deck-bg) 94%, var(--deck-accent) 6%);
-      border-bottom: 1px solid color-mix(in srgb, var(--deck-border) 55%, var(--deck-accent) 45%);
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-      color: var(--deck-fg);
-      transform-origin: top center;
-      animation: top-dropdown-slide 0.15s ease-out;
-    }
-
-    .top-deck-dropdown.open {
-      display: block;
-    }
-
-    @keyframes top-dropdown-slide {
-      from {
-        opacity: 0;
-        transform: translateY(-6px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    .top-drawer-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 10px;
-      letter-spacing: 0.04em;
-      color: color-mix(in srgb, var(--deck-fg) 75%, var(--deck-accent) 25%);
-      margin-bottom: 8px;
-      padding-bottom: 4px;
-      border-bottom: 1px solid color-mix(in srgb, var(--deck-border) 75%, transparent);
-    }
-
-    .fx-xy-combo {
-      display: grid;
-      grid-template-columns: minmax(190px, 260px) minmax(240px, 1fr);
-      gap: 14px;
-      align-items: center;
-    }
-
-    .xy-section {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .xy-pad {
-      position: relative;
-      width: 100%;
-      height: 58px;
-      border-radius: 5px;
-      background:
-        linear-gradient(to right, transparent calc(50% - 0.5px), color-mix(in srgb, var(--deck-fg) 22%, transparent) 50%, transparent calc(50% + 0.5px)),
-        linear-gradient(to bottom, transparent calc(50% - 0.5px), color-mix(in srgb, var(--deck-fg) 22%, transparent) 50%, transparent calc(50% + 0.5px)),
-        color-mix(in srgb, var(--deck-bg) 82%, #000000 18%);
-      border: 1px solid color-mix(in srgb, var(--deck-border) 65%, var(--deck-accent) 35%);
-      cursor: crosshair;
-      touch-action: none;
-    }
-
-    .xy-puck {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 11px;
-      height: 11px;
-      margin-left: -5.5px;
-      margin-top: -5.5px;
-      border-radius: 50%;
-      background: var(--deck-accent);
-      border: 1.5px solid var(--deck-fg);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--deck-accent) 60%, transparent);
-      pointer-events: none;
-    }
-
-    .xy-readout {
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 10px;
-      color: color-mix(in srgb, var(--deck-fg) 78%, var(--deck-accent) 22%);
-    }
-
-    .fx-knob-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(56px, 1fr));
-      gap: 8px;
-    }
-
-    .fx-knob-slot {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-    }
-
-    .fx-knob-dial {
-      --angle: -135deg;
-      position: relative;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: radial-gradient(
-        circle at 35% 30%,
-        color-mix(in srgb, var(--deck-accent) 45%, var(--deck-bg) 55%),
-        color-mix(in srgb, var(--deck-bg) 85%, #000000 15%)
-      );
-      border: 1.5px solid color-mix(in srgb, var(--deck-border) 50%, var(--deck-accent) 50%);
-      cursor: ns-resize;
-      touch-action: none;
-    }
-
-    .fx-knob-dial.is-dragging,
-    .fx-knob-dial:hover {
-      border-color: var(--deck-accent);
-    }
-
-    .fx-knob-dial::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      top: 3px;
-      width: 2px;
-      height: 9px;
-      margin-left: -1px;
-      border-radius: 2px;
-      background: var(--deck-fg);
-      transform-origin: 50% 12px;
-      transform: rotate(var(--angle));
-    }
-
-    .fx-knob-name,
-    .fx-knob-val {
-      font-size: 9.5px;
-    }
-
-    .fx-knob-val {
-      color: color-mix(in srgb, var(--deck-fg) 75%, var(--deck-accent) 25%);
-    }
-
-    .toast-track-list {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      max-height: 130px;
-      overflow-y: auto;
-    }
-
-    .toast-track-item {
-      text-align: left;
-      background: color-mix(in srgb, var(--deck-bg) 82%, var(--deck-accent) 18%);
-      color: var(--deck-fg);
-      border: 1px solid color-mix(in srgb, var(--deck-border) 75%, transparent);
-      border-radius: 4px;
-      padding: 4px 7px;
-      font-family: inherit;
-      font-size: 10.5px;
-      cursor: pointer;
-    }
-
-    .toast-track-item.active {
-      border-color: var(--deck-accent);
-      background: color-mix(in srgb, var(--deck-accent) 32%, var(--deck-bg) 68%);
-      font-weight: 700;
-    }
-
-    @media (max-width: 640px) {
-      .mini-mp3-cluster {
-        justify-content: flex-start;
-      }
-      .fx-xy-combo {
-        grid-template-columns: 1fr;
-      }
-      #toast-seek {
-        width: 56px;
-      }
-      #toast-volume {
-        width: 46px;
-      }
-    }
-  </style>
 </head>
 <body class="theme-pond">
-  <!-- Toastyy Beats Deck Bar (Above HUD; hidden in Ambient mode, opens dropdown downward) -->
-  <div id="top-music-bar" class="top-music-bar" aria-label="Toastyy Beats Player">
-    <div class="mini-mp3-cluster">
-      <span id="toast-now-playing-box" title="Loading..."><span id="toast-now-playing">Loading...</span></span>
-      <canvas id="toast-eq-canvas" width="72" height="14" aria-hidden="true"></canvas>
-      <button id="toast-play-toggle" type="button" class="deck-btn">Play</button>
-      <button id="toast-prev-btn" type="button" class="deck-btn" title="Previous">Prev</button>
-      <button id="toast-next-btn" type="button" class="deck-btn" title="Next">Next</button>
-      <input id="toast-seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Seek" />
-      <input id="toast-volume" type="range" min="0" max="100" value="75" step="1" aria-label="Deck Volume" />
-      <button id="toast-fx-btn" type="button" class="deck-btn" aria-expanded="false" aria-controls="toast-fx-xy-dropdown">FX</button>
-      <button id="toast-list-btn" type="button" class="deck-btn" aria-expanded="false" aria-controls="toast-music-dropdown">List</button>
-      <audio id="toast-audio" preload="metadata"></audio>
-    </div>
-
-    <!-- Combined XY Pad + FX Knobs Dropdown (opens below bar) -->
-    <div id="toast-fx-xy-dropdown" class="top-deck-dropdown">
-      <div class="top-drawer-head">
-        <span>X/Y PAD &amp; FX RACK</span>
-        <div style="display:flex;gap:6px;">
-          <button type="button" id="xy-reset-btn" class="deck-btn">Reset XY</button>
-          <button type="button" id="fx-reset-btn" class="deck-btn">Flat FX</button>
-        </div>
-      </div>
-
-      <div class="fx-xy-combo">
-        <div class="xy-section">
-          <div id="xy-pad" class="xy-pad" role="slider" aria-label="X Speed and Y Tone Pad" tabindex="0">
-            <div id="xy-puck" class="xy-puck"></div>
-          </div>
-          <div class="xy-readout">
-            <span id="xy-speed-readout">SPD 1.00x</span>
-            <span id="xy-tone-readout">TONE 0%</span>
-          </div>
-        </div>
-
-        <div class="fx-knob-grid">
-          <div class="fx-knob-slot">
-            <div id="knob-hpf" class="fx-knob-dial" role="slider" tabindex="0" aria-label="High Pass Filter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-            <span class="fx-knob-name">HI-PASS</span>
-            <span id="val-hpf" class="fx-knob-val">20Hz</span>
-          </div>
-          <div class="fx-knob-slot">
-            <div id="knob-lpf" class="fx-knob-dial" role="slider" tabindex="0" aria-label="Low Pass Filter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
-            <span class="fx-knob-name">LOW-PASS</span>
-            <span id="val-lpf" class="fx-knob-val">20kHz</span>
-          </div>
-          <div class="fx-knob-slot">
-            <div id="knob-reverb" class="fx-knob-dial" role="slider" tabindex="0" aria-label="Reverb" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-            <span class="fx-knob-name">REVERB</span>
-            <span id="val-reverb" class="fx-knob-val">0%</span>
-          </div>
-          <div class="fx-knob-slot">
-            <div id="knob-bass" class="fx-knob-dial" role="slider" tabindex="0" aria-label="Bass Boost" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-            <span class="fx-knob-name">BASS</span>
-            <span id="val-bass" class="fx-knob-val">+0.0dB</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Playlist Dropdown (opens below bar) -->
-    <div id="toast-music-dropdown" class="top-deck-dropdown">
-      <div class="top-drawer-head">
-        <span>TOASTYY TRACKS</span>
-        <span id="toast-time-readout">0:00 / 0:00</span>
-      </div>
-      <div class="toast-track-list" id="toast-track-list"></div>
-    </div>
-  </div>
-
   <!-- Top HUD Bar -->
   <header class="hud-bar" aria-label="Game Status">
     <div class="hud-group hud-brand">
@@ -418,7 +39,6 @@
         </span>
       </button>
       <span id="zone-badge" class="pill pill-zone">Calm Pond</span>
-      <span id="boat-badge" class="pill pill-boat">Jon Boat Mk.I</span>
     </div>
 
     <div class="hud-stats">
@@ -445,17 +65,11 @@
     </div>
 
     <div class="hud-actions">
-      <button id="btn-sell-all" class="btn btn-accent" type="button">Sell Cooler</button>
       <button id="btn-open-book" class="btn btn-ghost" type="button">
         Collection <span id="book-progress-pill" class="mini-badge">0%</span>
       </button>
       <button id="btn-open-travel" class="btn btn-ghost" type="button">Travel</button>
-      <button id="btn-toggle-mute" class="btn btn-icon" type="button" title="Toggle Audio">🔊</button>
-      <button id="btn-open-options" class="btn btn-icon" type="button" title="Save & Options">⚙️</button>
-      <div class="mode-switch-group" role="group" aria-label="Music Mode">
-        <button id="mode-ambient-btn" type="button" class="mode-pill is-active">Ambient</button>
-        <button id="mode-beats-btn" type="button" class="mode-pill">Toastyy Beats</button>
-      </div>
+      <button id="btn-open-options" class="btn btn-icon" type="button" title="Settings &amp; Save Data">⚙️</button>
     </div>
   </header>
 
@@ -468,7 +82,6 @@
     <div class="scene-hud-top">
       <div class="scene-hud-left">
         <div id="bite-status" class="status-banner">Hold Cast (or Space) to sweep the arc</div>
-        <button id="btn-open-angler" class="scene-angler-btn" type="button" title="Customize your angler">🎣 Angler</button>
       </div>
       <div id="active-fish-banner" class="catch-toast hidden" aria-live="polite"></div>
     </div>
@@ -490,31 +103,46 @@
   </section>
 
   <!-- Cooler contents strip -->
-  <div id="cooler-strip" class="cooler-strip" aria-label="Cooler contents"></div>
+  <div class="cooler-bar" aria-label="Cooler">
+    <div id="cooler-strip" class="cooler-strip" aria-label="Cooler contents"></div>
+    <button id="btn-sell-all" class="btn btn-accent cooler-sell-btn" type="button">Sell Cooler</button>
+  </div>
 
   <!-- Main Store & Research Workspace -->
   <main id="upgrades-main" class="upgrades-main">
-    <section class="row-panel" data-row="shop">
-      <div class="row-header">
-        <h2>Tackle &amp; Boat Store</h2>
-        <span class="row-hint">Buy poles, bait, boats, dock upgrades &amp; passive nets</span>
+    <section class="row-panel" id="panel-shop" data-row="shop">
+      <div class="row-header row-header-toggle" data-toggle-section="panel-shop">
+        <div class="row-header-left">
+          <h2>Tackle &amp; Boat Store</h2>
+          <span id="shop-summary-badge" class="tier-badge hidden"></span>
+          <span class="row-hint">Buy poles, bait, boats, dock upgrades &amp; passive nets</span>
+        </div>
+        <button type="button" class="section-collapse-btn" data-section="panel-shop" aria-expanded="true" aria-controls="body-panel-shop" title="Collapse or expand Tackle &amp; Boat Store">▾</button>
       </div>
-      <div class="tab-strip" role="tablist" aria-label="Store Categories">
-        <button type="button" class="btn btn-ghost is-active" data-shop-tab="poles">Poles</button>
-        <button type="button" class="btn btn-ghost" data-shop-tab="baits">Baits</button>
-        <button type="button" class="btn btn-ghost" data-shop-tab="boats">Boats</button>
-        <button type="button" class="btn btn-ghost" data-shop-tab="docks">Docks</button>
-        <button type="button" class="btn btn-ghost" data-shop-tab="nets">Nets</button>
+      <div id="body-panel-shop" class="section-body">
+        <div class="tab-strip" role="tablist" aria-label="Store Categories">
+          <button type="button" class="btn btn-ghost is-active" data-shop-tab="poles">Poles</button>
+          <button type="button" class="btn btn-ghost" data-shop-tab="baits">Baits</button>
+          <button type="button" class="btn btn-ghost" data-shop-tab="boats">Boats</button>
+          <button type="button" class="btn btn-ghost" data-shop-tab="docks">Docks</button>
+          <button type="button" class="btn btn-ghost" data-shop-tab="nets">Nets</button>
+        </div>
+        <div id="grid-shop" class="module-grid"></div>
       </div>
-      <div id="grid-shop" class="module-grid"></div>
     </section>
 
-    <section class="row-panel" data-row="research">
-      <div class="row-header">
-        <h2>Research Workshop</h2>
-        <span class="row-hint">Unlock new rods, boats, bulk baits, dock permits &amp; passive nets</span>
+    <section class="row-panel" id="panel-research" data-row="research">
+      <div class="row-header row-header-toggle" data-toggle-section="panel-research">
+        <div class="row-header-left">
+          <h2>Research Workshop</h2>
+          <span id="research-summary-badge" class="tier-badge hidden"></span>
+          <span class="row-hint">Unlock new rods, boats, bulk baits, dock permits &amp; passive nets</span>
+        </div>
+        <button type="button" class="section-collapse-btn" data-section="panel-research" aria-expanded="true" aria-controls="body-panel-research" title="Collapse or expand Research Workshop">▾</button>
       </div>
-      <div id="grid-research" class="module-grid"></div>
+      <div id="body-panel-research" class="section-body">
+        <div id="grid-research" class="module-grid"></div>
+      </div>
     </section>
   </main>
 
@@ -555,26 +183,40 @@
     </div>
   </div>
 
-  <!-- Modal: Options, Save Export/Import & Prestige -->
+  <!-- Modal: Settings, Cloud Save & Run Options (aligned with Pete's Pretzels) -->
   <div id="modal-options" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="options-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 id="options-title">Options &amp; Save Data</h2>
-          <p class="modal-sub">Local auto-save is active • Export backups anytime</p>
+          <h2 id="options-title">⚙️ Settings &amp; Save Data</h2>
+          <p class="modal-sub">Auto-save active • Same cloud login as Pete's Pretzels</p>
         </div>
         <button class="btn btn-icon modal-close" data-close-modal="modal-options" type="button">✕</button>
       </div>
 
-      <div class="option-block">
-        <label class="option-row">
-          <span>Music Volume</span>
-          <input id="opt-music-vol" type="range" min="0" max="100" value="35" />
-        </label>
-        <label class="option-row">
-          <span>SFX Volume</span>
+      <div class="option-group">
+        <div class="option-group-head">
+          <h3 class="option-group-title">Cloud Save Sync</h3>
+          <span class="tier-badge cloud-status-pill">Cloud: Connecting…</span>
+        </div>
+        <div class="account-box" data-account-box></div>
+      </div>
+
+      <div class="option-group">
+        <div class="option-group-head">
+          <h3 class="option-group-title">Audio</h3>
+        </div>
+        <label class="option-slider-field" for="opt-sfx-vol">
+          <span>SFX Volume: <strong id="sfx-vol-label">65%</strong></span>
           <input id="opt-sfx-vol" type="range" min="0" max="100" value="65" />
         </label>
+        <p class="option-subtext">Music mode, volume &amp; mute are controlled directly from the top music bar.</p>
+      </div>
+
+      <div class="option-group">
+        <div class="option-group-head">
+          <h3 class="option-group-title">Gameplay &amp; Display</h3>
+        </div>
         <label class="option-row">
           <span>Auto-Sell When Cooler Full</span>
           <input id="opt-autosell" type="checkbox" />
@@ -589,11 +231,19 @@
         </label>
       </div>
 
-      <div class="option-actions">
-        <button id="btn-export-save" class="btn btn-ghost" type="button">Export Save JSON</button>
-        <button id="btn-import-save" class="btn btn-ghost" type="button">Import Save JSON</button>
+      <div class="option-group">
+        <div class="option-group-head">
+          <h3 class="option-group-title">Run &amp; Save Backup</h3>
+          <span id="opt-prestige-pill" class="tier-badge">Pearls: 0 (+0%)</span>
+        </div>
+        <div class="option-actions">
+          <button id="btn-export-save" class="btn btn-ghost" type="button">Export Save JSON</button>
+          <button id="btn-import-save" class="btn btn-ghost" type="button">Import Save JSON</button>
+          <button id="btn-opt-prestige" class="btn btn-warn" type="button">Prestige for Pearls</button>
+          <button id="btn-opt-wipe" class="btn btn-danger" type="button">Wipe Save</button>
+        </div>
+        <textarea id="save-io-box" class="save-io-box hidden" rows="5" placeholder="Paste save JSON here to import..."></textarea>
       </div>
-      <textarea id="save-io-box" class="save-io-box hidden" rows="5" placeholder="Paste save JSON here to import..."></textarea>
     </div>
   </div>
 
@@ -640,7 +290,7 @@
       <div class="menu-section">
         <div class="menu-section-head">
           <h3>Account &amp; Cloud Save</h3>
-          <span id="cloud-status-pill" class="tier-badge">Cloud: Connecting…</span>
+          <span id="cloud-status-pill" class="tier-badge cloud-status-pill">Cloud: Connecting…</span>
         </div>
         <div id="account-box" class="account-box"></div>
       </div>
@@ -648,7 +298,6 @@
       <div class="menu-section">
         <h3>Theme</h3>
         <div id="theme-grid" class="theme-grid"></div>
-        <div id="fx-row" class="ee-row ee-wrap fx-row"></div>
       </div>
 
       <div class="menu-section">
@@ -684,640 +333,5 @@
       </div>
     </div>
   </div>
-
-  <script>
-    (() => {
-      const TRACK_FILES = [
-        "yessir - toastyy (instrumental).mp3",
-        "depleted - toastyy (instrumetal).mp3",
-        "so fried - toastyy.mp3",
-        "keoshi warrior - fettinyl x tez (p.toastyy).mp3",
-        "wockyocky - fettinyl (p.toastyy).mp3",
-        "chop - toastyy (instrumetnal).mp3",
-        "extraterrestrial - toastyy (instrumetal).mp3",
-        "keef 2016 - toastyy (instrumental).mp3",
-        "make it work - toastyy x chronic b (instrumental).mp3",
-        "save her - fettinyl (p. toastyy).mp3",
-        "superman - toastyy.mp3",
-        "my kitchen - fettinyl x toastyy.mp3",
-        "highlight reel - toastyy x LC.mp3",
-        "too lame - toastyy.mp3",
-        "drugrich - otis (p. toastyy).mp3",
-        "PHANTOM - TAGGR (instrumental).mp3",
-        "space feds on me - toastyy (instrumental).mp3"
-      ];
-      const VOL_KEY = "toastyy_fish_deck_vol_v1";
-
-      const topBar = document.getElementById("top-music-bar");
-      const audio = document.getElementById("toast-audio");
-      if (!topBar || !audio) return;
-
-      function syncThemeColors() {
-        const bodyStyle = getComputedStyle(document.body);
-        const rootStyle = getComputedStyle(document.documentElement);
-        const pick = (prop, fallback) =>
-          bodyStyle.getPropertyValue(prop).trim() ||
-          rootStyle.getPropertyValue(prop).trim() ||
-          fallback;
-
-        const bg = pick("--bg", "#0b1926");
-        const fg = pick("--fg", pick("--ink", "#e8f4f8"));
-        const accent = pick("--accent", "#38bdf8");
-        const border = pick("--border", "rgba(148, 163, 184, 0.35)");
-
-        topBar.style.setProperty("--deck-bg", bg);
-        topBar.style.setProperty("--deck-fg", fg);
-        topBar.style.setProperty("--deck-accent", accent);
-        topBar.style.setProperty("--deck-border", border);
-      }
-
-      syncThemeColors();
-      new MutationObserver(syncThemeColors).observe(document.body, {
-        attributes: true,
-        attributeFilter: ["class", "style"]
-      });
-      window.addEventListener("click", () => requestAnimationFrame(syncThemeColors));
-
-      function shuffleArray(arr) {
-        const copy = arr.slice();
-        for (let i = copy.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [copy[i], copy[j]] = [copy[j], copy[i]];
-        }
-        return copy;
-      }
-
-      function pauseGameAmbientIfAny() {
-        document.querySelectorAll("audio").forEach((el) => {
-          if (el !== audio && !el.paused) {
-            try { el.pause(); } catch (_) {}
-          }
-        });
-      }
-
-      const meter = {
-        actx: null,
-        analyser: null,
-        freqData: null,
-        sourceNode: null,
-        hpfNode: null,
-        lpfNode: null,
-        bassNode: null,
-        dryGain: null,
-        wetGain: null,
-        convolverNode: null,
-        fxParams: { hpf: 0, lpf: 1, reverb: 0, bass: 0 },
-
-        createReverbBuffer(actx) {
-          const sr = actx.sampleRate;
-          const len = Math.floor(sr * 1.8);
-          const buf = actx.createBuffer(2, len, sr);
-          for (let ch = 0; ch < 2; ch++) {
-            const data = buf.getChannelData(ch);
-            for (let i = 0; i < len; i++) {
-              const decay = Math.pow(1 - i / len, 2.1);
-              data[i] = ((Math.random() * 2 - 1) * 0.7 + Math.sin(i * 0.03) * 0.15) * decay;
-            }
-          }
-          return buf;
-        },
-
-        applyFxToNodes() {
-          if (!this.actx || !this.hpfNode || !this.lpfNode || !this.bassNode || !this.dryGain || !this.wetGain) {
-            return;
-          }
-          const now = this.actx.currentTime;
-          const hpfFreq = 20 * Math.pow(2500 / 20, this.fxParams.hpf);
-          const lpfFreq = 200 * Math.pow(20000 / 200, this.fxParams.lpf);
-          const bassDb = this.fxParams.bass * 14;
-          const revMix = this.fxParams.reverb * 0.75;
-
-          this.hpfNode.frequency.setTargetAtTime(hpfFreq, now, 0.015);
-          this.lpfNode.frequency.setTargetAtTime(lpfFreq, now, 0.015);
-          this.bassNode.gain.setTargetAtTime(bassDb, now, 0.015);
-          this.wetGain.gain.setTargetAtTime(revMix, now, 0.02);
-          this.dryGain.gain.setTargetAtTime(1 - revMix * 0.15, now, 0.02);
-        },
-
-        setFxParam(key, normVal) {
-          this.fxParams[key] = Math.max(0, Math.min(1, Number(normVal) || 0));
-          this.ensureGraph();
-          if (this.actx && this.actx.state === "suspended") {
-            this.actx.resume().catch(() => {});
-          }
-          this.applyFxToNodes();
-        },
-
-        ensureGraph() {
-          if (window.location.protocol === "file:") return false;
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return false;
-          try {
-            if (!this.actx) this.actx = new AudioCtx();
-            if (!this.sourceNode) {
-              this.sourceNode = this.actx.createMediaElementSource(audio);
-              this.hpfNode = this.actx.createBiquadFilter();
-              this.hpfNode.type = "highpass";
-              this.hpfNode.Q.value = 0.7;
-
-              this.lpfNode = this.actx.createBiquadFilter();
-              this.lpfNode.type = "lowpass";
-              this.lpfNode.Q.value = 0.7;
-
-              this.bassNode = this.actx.createBiquadFilter();
-              this.bassNode.type = "lowshelf";
-              this.bassNode.frequency.value = 115;
-
-              this.dryGain = this.actx.createGain();
-              this.wetGain = this.actx.createGain();
-              this.convolverNode = this.actx.createConvolver();
-              this.convolverNode.buffer = this.createReverbBuffer(this.actx);
-
-              this.analyser = this.actx.createAnalyser();
-              this.analyser.fftSize = 256;
-              this.analyser.smoothingTimeConstant = 0.25;
-              this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-
-              this.sourceNode.connect(this.hpfNode);
-              this.hpfNode.connect(this.lpfNode);
-              this.lpfNode.connect(this.bassNode);
-
-              this.bassNode.connect(this.dryGain);
-              this.dryGain.connect(this.analyser);
-
-              this.bassNode.connect(this.convolverNode);
-              this.convolverNode.connect(this.wetGain);
-              this.wetGain.connect(this.analyser);
-
-              this.analyser.connect(this.actx.destination);
-              this.applyFxToNodes();
-            }
-            return true;
-          } catch (_) {
-            return false;
-          }
-        }
-      };
-
-      const playlist = shuffleArray(TRACK_FILES);
-      const playBtn = document.getElementById("toast-play-toggle");
-      const prevBtn = document.getElementById("toast-prev-btn");
-      const nextBtn = document.getElementById("toast-next-btn");
-      const fxBtn = document.getElementById("toast-fx-btn");
-      const listBtn = document.getElementById("toast-list-btn");
-      const modeAmbientBtn = document.getElementById("mode-ambient-btn");
-      const modeBeatsBtn = document.getElementById("mode-beats-btn");
-      const fxXyDropdown = document.getElementById("toast-fx-xy-dropdown");
-      const listDropdown = document.getElementById("toast-music-dropdown");
-      const listEl = document.getElementById("toast-track-list");
-      const nowPlayingBox = document.getElementById("toast-now-playing-box");
-      const nowPlaying = document.getElementById("toast-now-playing");
-      const timeReadout = document.getElementById("toast-time-readout");
-      const seek = document.getElementById("toast-seek");
-      const volSlider = document.getElementById("toast-volume");
-      const eqCanvas = document.getElementById("toast-eq-canvas");
-
-      let current = 0;
-      let xyNormX = 0;
-      let xyNormY = 0;
-      let draggingXY = false;
-
-      function closeAllDropdowns() {
-        if (fxXyDropdown) fxXyDropdown.classList.remove("open");
-        if (listDropdown) listDropdown.classList.remove("open");
-        if (fxBtn) fxBtn.setAttribute("aria-expanded", "false");
-        if (listBtn) listBtn.setAttribute("aria-expanded", "false");
-      }
-
-      function isFxOff() {
-        if (window.ToastyyFX && typeof window.ToastyyFX.getFx === "function") {
-          return window.ToastyyFX.getFx() === "off";
-        }
-        return document.documentElement.dataset.fx === "off";
-      }
-
-      function setModeUi(mode) {
-        const isBeats = mode === "beats";
-        topBar.classList.toggle("is-visible", isBeats);
-        if (!isBeats) closeAllDropdowns();
-        if (modeAmbientBtn) modeAmbientBtn.classList.toggle("is-active", !isBeats);
-        if (modeBeatsBtn) modeBeatsBtn.classList.toggle("is-active", isBeats);
-        syncMarqueeTimer();
-        syncEqLoop();
-      }
-
-      if (modeAmbientBtn) {
-        modeAmbientBtn.addEventListener("click", () => {
-          audio.pause();
-          if (playBtn) playBtn.textContent = "Play";
-          setModeUi("ambient");
-          const muteBtn = document.getElementById("btn-toggle-mute");
-          if (muteBtn && muteBtn.textContent.includes("🔇")) {
-            muteBtn.click();
-          }
-        });
-      }
-
-      if (modeBeatsBtn) {
-        modeBeatsBtn.addEventListener("click", () => {
-          setModeUi("beats");
-          if (!audio.src) selectTrack(current, true);
-          else if (audio.paused) playCurrent();
-        });
-      }
-
-      // XY Pad
-      const xyPad = document.getElementById("xy-pad");
-      const xyPuck = document.getElementById("xy-puck");
-      const xyResetBtn = document.getElementById("xy-reset-btn");
-      const xySpeedReadout = document.getElementById("xy-speed-readout");
-      const xyToneReadout = document.getElementById("xy-tone-readout");
-
-      function applyXYPad(nx, ny) {
-        xyNormX = Math.max(-1, Math.min(1, nx));
-        xyNormY = Math.max(-1, Math.min(1, ny));
-        if (xyPuck) {
-          xyPuck.style.left = `${(xyNormX * 0.5 + 0.5) * 100}%`;
-          xyPuck.style.top = `${(-xyNormY * 0.5 + 0.5) * 100}%`;
-        }
-        const rate = Number((1 + xyNormX * 0.35).toFixed(2));
-        audio.playbackRate = rate;
-        if ("preservesPitch" in audio) audio.preservesPitch = false;
-
-        const tonePct = Math.round(xyNormY * 100);
-        if (xySpeedReadout) xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;
-        if (xyToneReadout) xyToneReadout.textContent = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
-      }
-
-      function updateXYFromClient(clientX, clientY) {
-        if (!xyPad) return;
-        const rect = xyPad.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        applyXYPad(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
-      }
-
-      if (xyPad) {
-        xyPad.addEventListener("pointerdown", (e) => {
-          draggingXY = true;
-          xyPad.setPointerCapture(e.pointerId);
-          updateXYFromClient(e.clientX, e.clientY);
-        });
-        xyPad.addEventListener("pointermove", (e) => {
-          if (!draggingXY) return;
-          updateXYFromClient(e.clientX, e.clientY);
-        });
-        xyPad.addEventListener("pointerup", () => { draggingXY = false; });
-        xyPad.addEventListener("pointercancel", () => { draggingXY = false; });
-        xyPad.addEventListener("dblclick", () => applyXYPad(0, 0));
-      }
-      if (xyResetBtn) xyResetBtn.addEventListener("click", () => applyXYPad(0, 0));
-      applyXYPad(0, 0);
-
-      // FX Knobs
-      const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0 };
-      const knobConfigs = [
-        {
-          id: "hpf", el: document.getElementById("knob-hpf"), valEl: document.getElementById("val-hpf"),
-          format: (v) => {
-            const hz = Math.round(20 * Math.pow(2500 / 20, v));
-            return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}Hz`;
-          }
-        },
-        {
-          id: "lpf", el: document.getElementById("knob-lpf"), valEl: document.getElementById("val-lpf"),
-          format: (v) => {
-            const hz = Math.round(200 * Math.pow(20000 / 200, v));
-            return hz >= 1000 ? `${(hz / 1000).toFixed(1)}k` : `${hz}Hz`;
-          }
-        },
-        {
-          id: "reverb", el: document.getElementById("knob-reverb"), valEl: document.getElementById("val-reverb"),
-          format: (v) => `${Math.round(v * 100)}%`
-        },
-        {
-          id: "bass", el: document.getElementById("knob-bass"), valEl: document.getElementById("val-bass"),
-          format: (v) => `+${(v * 14).toFixed(1)}dB`
-        }
-      ];
-
-      function setKnobValue(cfg, norm) {
-        const clamped = Math.max(0, Math.min(1, norm));
-        knobState[cfg.id] = clamped;
-        if (cfg.el) {
-          cfg.el.style.setProperty("--angle", `${(-135 + clamped * 270).toFixed(1)}deg`);
-          cfg.el.setAttribute("aria-valuenow", String(Math.round(clamped * 100)));
-        }
-        if (cfg.valEl) cfg.valEl.textContent = cfg.format(clamped);
-        meter.setFxParam(cfg.id, clamped);
-      }
-
-      function resetAllKnobs() {
-        setKnobValue(knobConfigs[0], 0);
-        setKnobValue(knobConfigs[1], 1);
-        setKnobValue(knobConfigs[2], 0);
-        setKnobValue(knobConfigs[3], 0);
-      }
-
-      knobConfigs.forEach((cfg) => {
-        if (!cfg.el) return;
-        let startY = 0;
-        let startVal = 0;
-        cfg.el.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          startY = e.clientY;
-          startVal = knobState[cfg.id];
-          cfg.el.classList.add("is-dragging");
-          cfg.el.setPointerCapture(e.pointerId);
-        });
-        cfg.el.addEventListener("pointermove", (e) => {
-          if (!cfg.el.classList.contains("is-dragging")) return;
-          setKnobValue(cfg, startVal + (startY - e.clientY) / 85);
-        });
-        const endDrag = () => cfg.el.classList.remove("is-dragging");
-        cfg.el.addEventListener("pointerup", endDrag);
-        cfg.el.addEventListener("pointercancel", endDrag);
-        cfg.el.addEventListener("dblclick", () => setKnobValue(cfg, cfg.id === "lpf" ? 1 : 0));
-      });
-
-      const fxResetBtn = document.getElementById("fx-reset-btn");
-      if (fxResetBtn) fxResetBtn.addEventListener("click", resetAllKnobs);
-      resetAllKnobs();
-
-      function toggleDropdown(target) {
-        const isFxXyOpen = fxXyDropdown && fxXyDropdown.classList.contains("open");
-        const isListOpen = listDropdown && listDropdown.classList.contains("open");
-
-        const openFxXy = target === "fx-xy" ? !isFxXyOpen : false;
-        const openList = target === "list" ? !isListOpen : false;
-
-        if (fxXyDropdown) fxXyDropdown.classList.toggle("open", openFxXy);
-        if (listDropdown) listDropdown.classList.toggle("open", openList);
-
-        if (fxBtn) fxBtn.setAttribute("aria-expanded", String(openFxXy));
-        if (listBtn) listBtn.setAttribute("aria-expanded", String(openList));
-
-        if (openList) renderList();
-      }
-
-      if (fxBtn) fxBtn.addEventListener("click", () => toggleDropdown("fx-xy"));
-      if (listBtn) listBtn.addEventListener("click", () => toggleDropdown("list"));
-
-      document.addEventListener("click", (e) => {
-        if (!topBar.contains(e.target)) {
-          closeAllDropdowns();
-        }
-      });
-
-      // 8-FPS Marquee for overflowing track title
-      let scrollOffset = 0;
-      let pauseTicks = 8;
-      let shouldScroll = false;
-      let marqueeTimer = 0;
-
-      function stopMarqueeTimer() {
-        if (marqueeTimer) {
-          clearInterval(marqueeTimer);
-          marqueeTimer = 0;
-        }
-      }
-
-      function syncMarqueeTimer() {
-        const active = topBar.classList.contains("is-visible") && shouldScroll && !document.hidden && !isFxOff();
-        if (!active) {
-          stopMarqueeTimer();
-          if (nowPlaying) nowPlaying.style.transform = "translate3d(0px, 0, 0)";
-          return;
-        }
-        if (marqueeTimer) return;
-        marqueeTimer = setInterval(() => {
-          if (!shouldScroll || !nowPlaying || !nowPlayingBox || document.hidden || isFxOff()) {
-            stopMarqueeTimer();
-            return;
-          }
-          if (pauseTicks > 0) {
-            pauseTicks--;
-            return;
-          }
-          const maxTravel = nowPlaying.scrollWidth - nowPlayingBox.clientWidth;
-          if (maxTravel <= 0) {
-            shouldScroll = false;
-            stopMarqueeTimer();
-            return;
-          }
-          scrollOffset += 4;
-          if (scrollOffset >= maxTravel + 14) {
-            scrollOffset = 0;
-            pauseTicks = 10;
-          }
-          nowPlaying.style.transform = `translate3d(${-scrollOffset}px, 0, 0)`;
-        }, 125);
-      }
-
-      function updateMarquee() {
-        if (!nowPlaying || !nowPlayingBox) return;
-        nowPlaying.style.transform = "translate3d(0px, 0, 0)";
-        scrollOffset = 0;
-        pauseTicks = 8;
-        shouldScroll = nowPlaying.scrollWidth > nowPlayingBox.clientWidth + 1;
-        syncMarqueeTimer();
-      }
-
-      window.addEventListener("resize", updateMarquee);
-
-      function setVolume(pct) {
-        const clamped = Math.max(0, Math.min(100, Number(pct)));
-        audio.volume = clamped / 100;
-        audio.muted = false;
-        if (volSlider) volSlider.value = String(clamped);
-        try { localStorage.setItem(VOL_KEY, String(clamped)); } catch (_) {}
-      }
-
-      let savedVol = 75;
-      try {
-        const raw = localStorage.getItem(VOL_KEY);
-        if (raw !== null && !Number.isNaN(Number(raw))) savedVol = Number(raw);
-      } catch (_) {}
-      setVolume(savedVol);
-      if (volSlider) volSlider.addEventListener("input", (e) => setVolume(e.target.value));
-
-      function fmtTime(sec) {
-        if (!Number.isFinite(sec) || sec < 0) return "0:00";
-        const m = Math.floor(sec / 60);
-        const s = Math.floor(sec % 60);
-        return `${m}:${String(s).padStart(2, "0")}`;
-      }
-
-      function renderList() {
-        if (!listEl) return;
-        const frag = document.createDocumentFragment();
-        playlist.forEach((filename, i) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "toast-track-item" + (i === current ? " active" : "");
-          btn.textContent = `${i + 1}. ${filename}`;
-          btn.title = filename;
-          btn.addEventListener("click", () => selectTrack(i, true));
-          frag.appendChild(btn);
-        });
-        listEl.replaceChildren(frag);
-      }
-
-      function playCurrent() {
-        pauseGameAmbientIfAny();
-        setModeUi("beats");
-        meter.ensureGraph();
-        if (meter.actx && meter.actx.state === "suspended") {
-          meter.actx.resume().catch(() => {});
-        }
-        audio.playbackRate = Number((1 + xyNormX * 0.35).toFixed(2));
-        if ("preservesPitch" in audio) audio.preservesPitch = false;
-        audio.play().then(() => {
-          if (playBtn) playBtn.textContent = "Pause";
-        }).catch(() => {
-          if (playBtn) playBtn.textContent = "Play";
-        });
-      }
-
-      function selectTrack(index, autoplay) {
-        current = ((index % playlist.length) + playlist.length) % playlist.length;
-        const filename = playlist[current];
-        audio.src = encodeURI(`music/${filename}`);
-        if (nowPlaying) nowPlaying.textContent = filename;
-        if (nowPlayingBox) nowPlayingBox.title = filename;
-        requestAnimationFrame(updateMarquee);
-        if (seek) seek.value = 0;
-        if (timeReadout) timeReadout.textContent = "0:00 / 0:00";
-        if (listDropdown && listDropdown.classList.contains("open")) renderList();
-        if (autoplay) playCurrent();
-      }
-
-      if (playBtn) {
-        playBtn.addEventListener("click", () => {
-          if (!audio.src) selectTrack(current, false);
-          if (audio.paused) playCurrent();
-          else {
-            audio.pause();
-            playBtn.textContent = "Play";
-          }
-        });
-      }
-
-      audio.addEventListener("play", () => {
-        pauseGameAmbientIfAny();
-        setModeUi("beats");
-        if (playBtn) playBtn.textContent = "Pause";
-        syncEqLoop();
-      });
-
-      audio.addEventListener("pause", () => {
-        if (playBtn) playBtn.textContent = "Play";
-        syncEqLoop();
-      });
-
-      if (prevBtn) prevBtn.addEventListener("click", () => selectTrack(current - 1, !audio.paused));
-      if (nextBtn) nextBtn.addEventListener("click", () => selectTrack(current + 1, !audio.paused));
-
-      audio.addEventListener("timeupdate", () => {
-        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-        if (seek) seek.value = (audio.currentTime / audio.duration) * 100;
-        if (timeReadout) timeReadout.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
-      });
-
-      if (seek) {
-        seek.addEventListener("input", () => {
-          if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-          audio.currentTime = (Number(seek.value) / 100) * audio.duration;
-        });
-      }
-
-      audio.addEventListener("ended", () => selectTrack(current + 1, true));
-
-      let eqRaf = 0;
-      const eqCtx = eqCanvas ? eqCanvas.getContext("2d") : null;
-      const eqBarCount = 12;
-      const eqHeights = new Array(eqBarCount).fill(0.12);
-      let lastEq = 0;
-
-      function drawStaticEq() {
-        if (!eqCanvas || !eqCtx) return;
-        const w = eqCanvas.width;
-        const h = eqCanvas.height;
-        eqCtx.clearRect(0, 0, w, h);
-        const accentColor = topBar.style.getPropertyValue("--deck-accent").trim() || "#38bdf8";
-        const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
-        eqCtx.fillStyle = accentColor;
-        for (let i = 0; i < eqBarCount; i++) {
-          eqHeights[i] = 0.12;
-          const x = Math.round(i * (barW + 2));
-          eqCtx.fillRect(x, h - 3, Math.round(barW), 2);
-        }
-      }
-
-      function renderEq(now) {
-        if (!topBar.classList.contains("is-visible") || audio.paused || document.hidden || isFxOff()) {
-          eqRaf = 0;
-          drawStaticEq();
-          return;
-        }
-        eqRaf = requestAnimationFrame(renderEq);
-        if (now - lastEq < 1000 / 8) return;
-        lastEq = now;
-
-        const playing = !audio.paused && audio.volume > 0.001 && !audio.muted;
-        const w = eqCanvas.width;
-        const h = eqCanvas.height;
-        eqCtx.clearRect(0, 0, w, h);
-
-        const hasFreq = playing && meter.analyser && meter.freqData &&
-          meter.actx && meter.actx.state === "running";
-        if (hasFreq) meter.analyser.getByteFrequencyData(meter.freqData);
-
-        const accentColor = topBar.style.getPropertyValue("--deck-accent").trim() || "#38bdf8";
-        const fgColor = topBar.style.getPropertyValue("--deck-fg").trim() || "#e8f4f8";
-
-        for (let i = 0; i < eqBarCount; i++) {
-          let target = 0.12;
-          if (playing) {
-            if (hasFreq) {
-              const start = Math.floor((i / eqBarCount) * meter.freqData.length * 0.65);
-              const end = Math.max(start + 1, Math.floor(((i + 1) / eqBarCount) * meter.freqData.length * 0.65));
-              let sum = 0;
-              for (let b = start; b < end; b++) sum += meter.freqData[b];
-              target = Math.max(0.16, Math.min(1, (sum / (end - start) / 255) * 1.2));
-            } else {
-              target = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(now * 0.009 + i * 0.55));
-            }
-          }
-          eqHeights[i] = eqHeights[i] * 0.35 + target * 0.65;
-          const bh = Math.max(2, Math.round(eqHeights[i] * (h - 3)));
-          const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
-          const x = Math.round(i * (barW + 2));
-          eqCtx.fillStyle = eqHeights[i] > 0.72 ? fgColor : accentColor;
-          eqCtx.fillRect(x, h - bh - 1, Math.round(barW), bh);
-        }
-      }
-
-      function syncEqLoop() {
-        if (!eqCanvas || !eqCtx) return;
-        const shouldRun = topBar.classList.contains("is-visible") && !audio.paused && !document.hidden && !isFxOff();
-        if (!shouldRun) {
-          if (eqRaf) { cancelAnimationFrame(eqRaf); eqRaf = 0; }
-          drawStaticEq();
-          return;
-        }
-        if (!eqRaf) {
-          lastEq = 0;
-          eqRaf = requestAnimationFrame(renderEq);
-        }
-      }
-
-      window.addEventListener("toastyy-fx-change", () => { syncMarqueeTimer(); syncEqLoop(); });
-      document.addEventListener("visibilitychange", () => { syncMarqueeTimer(); syncEqLoop(); });
-      setModeUi("ambient");
-
-      selectTrack(0, false);
-    })();
-  </script>
 </body>
 </html>
