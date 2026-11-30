@@ -23,8 +23,8 @@
   ];
   const DEFAULT_THEME = "amber";
   const SITES = [
-    { id: "pretzels", name: "Pete's Pretzels", url: "https://pretzels.toastyy.art" },
-    { id: "fishing",  name: "Fly Fishing",     url: "https://fishing.toastyy.art" }
+    { id: "pretzels", name: "Pete's Pretzels", url: "https://prod-toastyy.github.io/petes-pretzels/" },
+    { id: "fishing",  name: "Fly Fishing",     url: "https://prod-toastyy.github.io/fly-fishing/" }
   ];
   const COOKIE_THEME = "toastyy_theme";
   const COOKIE_FX = "toastyy_fx";
