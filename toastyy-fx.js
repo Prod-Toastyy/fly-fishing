@@ -256,7 +256,7 @@
     const links = SITES.map((s) => `<a href="${s.url}" class="${s.id === current ? "is-current" : ""}">${s.name}</a>`).join("");
     bar.innerHTML =
       `<div class="tb-nav">` +
-        `<a class="tb-brand" href="https://toastyy.art">toastyy.art</a>` +
+        `<a class="tb-brand${current === "home" ? " is-current" : ""}" href="https://toastyy.art">toastyy.art</a>` +
         `<div class="tb-menu"><button type="button" class="tb-games">Games ▾</button><div class="tb-pop">${links}</div></div>` +
         `<a href="https://soundcloud.com/cheftoasty" target="_blank" rel="noopener">My Music</a>` +
       `</div>` +
@@ -266,6 +266,7 @@
     const menu = bar.querySelector(".tb-menu");
     bar.querySelector(".tb-games").addEventListener("click", (e) => { e.stopPropagation(); menu.classList.toggle("open"); });
     document.addEventListener("click", () => menu.classList.remove("open"));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.classList.remove("open"); });
     window.dispatchEvent(new CustomEvent("toastyy-bar-mounted", { detail: { bar, deckSlot: bar.querySelector("#toastyy-bar-deck") } }));
   }
 
@@ -305,33 +306,42 @@
     },
     init(opts) {
       opts = opts || {};
-      if (document.getElementById("toastyy-fx")) return;
-      const style = document.createElement("style");
-      style.id = "toastyy-theme-style";
-      style.textContent = BASE_CSS + themeCss();
-      document.head.appendChild(style);
+      const manageTheme = opts.manageTheme !== false;
+      const mountFxCanvas = opts.fxCanvas !== undefined ? Boolean(opts.fxCanvas) : manageTheme;
 
-      FX.canvas = document.createElement("canvas");
-      FX.canvas.id = "toastyy-fx";
-      FX.ctx = FX.canvas.getContext("2d");
-      document.body.insertBefore(FX.canvas, document.body.firstChild);
-      const crt = document.createElement("div");
-      crt.className = "toastyy-crt";
-      crt.style.display = "none";
-      document.body.appendChild(crt);
+      if (!document.getElementById("toastyy-theme-style")) {
+        const style = document.createElement("style");
+        style.id = "toastyy-theme-style";
+        style.textContent = manageTheme ? (BASE_CSS + themeCss()) : BASE_CSS;
+        document.head.appendChild(style);
+      }
 
-      FX.mode = API.getFx();
-      syncDomFx();
-      let rz = 0;
-      window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
-        else if (FX.mode !== "off" && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
-      });
-      if (FX.mode !== "off") resizeFx();
-      else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
+      if (mountFxCanvas && !document.getElementById("toastyy-fx")) {
+        FX.canvas = document.createElement("canvas");
+        FX.canvas.id = "toastyy-fx";
+        FX.ctx = FX.canvas.getContext("2d");
+        document.body.insertBefore(FX.canvas, document.body.firstChild);
+        const crt = document.createElement("div");
+        crt.className = "toastyy-crt";
+        crt.style.display = "none";
+        document.body.appendChild(crt);
+
+        FX.mode = API.getFx();
+        syncDomFx();
+        let rz = 0;
+        window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
+          else if (FX.mode !== "off" && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
+        });
+        if (FX.mode !== "off") resizeFx();
+        else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
+      }
+
       mountBar(opts.current || "");
-      API.setTheme(API.getTheme(), { persist: false });
+      if (manageTheme) {
+        API.setTheme(API.getTheme(), { persist: false });
+      }
     }
   };
   window.ToastyyFX = API;
