@@ -55,7 +55,7 @@ const FISHING_ZONES = [
     biteIntervalSec: 3.45,
     themeClass: "theme-pier",
     tracks: ["music/painted_sky.mp3", "music/chill.mp3"],
-    desc: "Cozy wooden pier beside a little cottage with calm dockside bites to start your run."
+    desc: "Cozy wooden pier out over calm waters with easy dockside bites to start your run."
   },
   {
     id: "lake",

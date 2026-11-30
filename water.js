@@ -544,48 +544,126 @@ class WaterScene {
     ctx.save();
 
     if (zoneId === "pier") {
-      const baseX = w * 0.02;
-      const baseY = shoreY - 4 * u;
+      const staticWaterY = h * WATERLINE;
+      const dockEndX = Math.min(w * 0.18, Math.max(w * 0.155, 58 * u));
+      const deckTopY = staticWaterY - 11 * u;
+      const deckH = 4.5 * u;
+      const beamH = 2.8 * u;
+      const pilingW = 5.4 * u;
+      const pilingBottomY = Math.min(h - 4 * u, staticWaterY + 38 * u);
 
-      ctx.fillStyle = "#2b4c3b";
-      ctx.beginPath();
-      ctx.moveTo(0, h * WATERLINE + 14 * u);
-      ctx.quadraticCurveTo(w * 0.09, shoreY - 8 * u, w * 0.16, h * WATERLINE + 10 * u);
-      ctx.closePath();
-      ctx.fill();
+      const pilingCount = dockEndX > 110 * u ? 4 : 3;
+      const firstX = Math.max(4 * u, dockEndX * 0.1);
+      const lastX = dockEndX - pilingW - 2.5 * u;
+      const pilings = [];
+      for (let i = 0; i < pilingCount; i++) {
+        const t = pilingCount === 1 ? 1 : i / (pilingCount - 1);
+        const px = firstX + (lastX - firstX) * t;
+        const isEnd = i === pilingCount - 1;
+        pilings.push({
+          x: px,
+          cx: px + pilingW * 0.5,
+          topY: deckTopY - (isEnd ? 9.5 : 8) * u,
+          isEnd
+        });
+      }
 
-      const cw = 34 * u;
-      const ch = 22 * u;
-      const cx = baseX + 4 * u;
-      const cy = baseY - ch;
-      ctx.fillStyle = "#e9d8a6";
-      ctx.strokeStyle = "#5c3d28";
-      ctx.lineWidth = 1.6 * u;
-      ctx.fillRect(cx, cy, cw, ch);
-      ctx.strokeRect(cx, cy, cw, ch);
+      // 1. Under-deck timber stringer beam
+      ctx.fillStyle = "#4d2d17";
+      ctx.fillRect(0, deckTopY + deckH, Math.max(0, dockEndX - 1.5 * u), beamH);
+      ctx.fillStyle = "#371f0f";
+      ctx.fillRect(0, deckTopY + deckH + beamH - 0.9 * u, Math.max(0, dockEndX - 1.5 * u), 0.9 * u);
 
-      ctx.fillStyle = "#b5482b";
-      ctx.beginPath();
-      ctx.moveTo(cx - 4 * u, cy);
-      ctx.lineTo(cx + cw * 0.5, cy - 15 * u);
-      ctx.lineTo(cx + cw + 4 * u, cy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      // 2. Piling shafts below deck (dry above waterline, submerged gradient below)
+      for (const p of pilings) {
+        const localWaterY = waterY(clamp01(p.cx / w));
+        const splitY = Math.max(deckTopY + deckH, Math.min(pilingBottomY, localWaterY));
 
-      ctx.fillStyle = "#6c4a32";
-      ctx.fillRect(cx + cw * 0.72, cy - 16 * u, 6 * u, 10 * u);
+        if (splitY < pilingBottomY) {
+          const subGrad = ctx.createLinearGradient(0, splitY, 0, pilingBottomY);
+          subGrad.addColorStop(0, "rgba(38, 28, 22, 0.58)");
+          subGrad.addColorStop(1, "rgba(14, 28, 36, 0.06)");
+          ctx.fillStyle = subGrad;
+          ctx.fillRect(p.x, splitY, pilingW, pilingBottomY - splitY);
+        }
 
-      ctx.fillStyle = "#ffd166";
-      ctx.fillRect(cx + 8 * u, cy + 7 * u, 7 * u, 7 * u);
+        const dryTop = deckTopY + deckH;
+        if (splitY > dryTop) {
+          const dryH = splitY - dryTop;
+          ctx.fillStyle = "#5c381f";
+          ctx.fillRect(p.x, dryTop, pilingW, dryH);
+          ctx.fillStyle = "#7a4d2c";
+          ctx.fillRect(p.x, dryTop, 1.5 * u, dryH);
+          ctx.fillStyle = "#3e2311";
+          ctx.fillRect(p.x + pilingW - 1.3 * u, dryTop, 1.3 * u, dryH);
 
-      const dockY = shoreY + 1 * u;
-      const dockW = w * 0.13;
-      ctx.fillStyle = "#7c4d2b";
-      ctx.fillRect(baseX, dockY, dockW, 5 * u);
-      ctx.fillStyle = "#56331b";
-      for (const px of [baseX + 12 * u, baseX + dockW * 0.55, baseX + dockW - 4 * u]) {
-        ctx.fillRect(px, dockY + 5 * u, 4 * u, 16 * u);
+          const wetBandH = Math.min(dryH, 3 * u);
+          ctx.fillStyle = "rgba(22, 14, 9, 0.34)";
+          ctx.fillRect(p.x, splitY - wetBandH, pilingW, wetBandH);
+        }
+
+        // Subtle foam lap where waves meet the stationary piling
+        ctx.fillStyle = "rgba(232, 250, 242, 0.58)";
+        ctx.beginPath();
+        ctx.ellipse(p.cx, splitY, pilingW * 0.78, 1.35 * u, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Static wooden deck planks
+      ctx.fillStyle = "#8c5832";
+      ctx.fillRect(0, deckTopY, dockEndX, deckH);
+      ctx.fillStyle = "#b57a4c";
+      ctx.fillRect(0, deckTopY, dockEndX, 1.3 * u);
+      ctx.fillStyle = "#5c361d";
+      ctx.fillRect(0, deckTopY + deckH - 1 * u, dockEndX, 1 * u);
+
+      ctx.strokeStyle = "rgba(62, 35, 17, 0.55)";
+      ctx.lineWidth = Math.max(1, 1 * u);
+      const plankStep = 9 * u;
+      for (let x = plankStep; x < dockEndX - 2 * u; x += plankStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, deckTopY + 0.5 * u);
+        ctx.lineTo(x, deckTopY + deckH - 0.5 * u);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#5c361d";
+      ctx.fillRect(dockEndX - 1.5 * u, deckTopY, 1.5 * u, deckH);
+
+      // 4. Mooring rope swags between bollard posts
+      if (pilings.length > 1) {
+        ctx.strokeStyle = "#d8be8f";
+        ctx.lineWidth = Math.max(1, 1.5 * u);
+        ctx.lineCap = "round";
+        for (let i = 0; i < pilings.length - 1; i++) {
+          const a = pilings[i];
+          const b = pilings[i + 1];
+          const yA = a.topY + 3 * u;
+          const yB = b.topY + 3 * u;
+          ctx.beginPath();
+          ctx.moveTo(a.cx, yA);
+          ctx.quadraticCurveTo((a.cx + b.cx) * 0.5, Math.max(yA, yB) + 4.2 * u, b.cx, yB);
+          ctx.stroke();
+        }
+      }
+
+      // 5. Bollard posts rising above the deck
+      for (const p of pilings) {
+        const postH = deckTopY - p.topY + 1 * u;
+        ctx.fillStyle = "#6b4225";
+        ctx.fillRect(p.x, p.topY, pilingW, postH);
+        ctx.fillStyle = "#8d5b36";
+        ctx.fillRect(p.x, p.topY, 1.5 * u, postH);
+        ctx.fillStyle = "#452814";
+        ctx.fillRect(p.x + pilingW - 1.3 * u, p.topY, 1.3 * u, postH);
+        ctx.fillStyle = "#4a2c16";
+        ctx.fillRect(p.x - 0.5 * u, p.topY, pilingW + 1 * u, 1.5 * u);
+
+        if (p.isEnd) {
+          ctx.fillStyle = "#d8be8f";
+          ctx.fillRect(p.x - 0.4 * u, p.topY + 2.6 * u, pilingW + 0.8 * u, 1.3 * u);
+          ctx.fillRect(p.x - 0.4 * u, p.topY + 4.4 * u, pilingW + 0.8 * u, 1.3 * u);
+        }
       }
     } else if (zoneId === "lake") {
       ctx.fillStyle = "rgba(18, 44, 62, 0.55)";
