@@ -227,6 +227,92 @@ function getSellMultiplier() {
   return mult;
 }
 
+const ANGLER_OPTIONS = {
+  bodies: [
+    { id: "guy", label: "Guy" },
+    { id: "girl", label: "Girl" }
+  ],
+  skins: [
+    { id: "fair", label: "Fair", color: "#f7d8ba" },
+    { id: "light", label: "Light", color: "#f0c8a0" },
+    { id: "warm", label: "Warm Tan", color: "#d9a06c" },
+    { id: "golden", label: "Golden", color: "#b67848" },
+    { id: "deep", label: "Deep", color: "#854e2b" },
+    { id: "rich", label: "Rich", color: "#52301b" }
+  ],
+  hairStyles: [
+    { id: "short", label: "Short" },
+    { id: "spiky", label: "Spiky" },
+    { id: "ponytail", label: "Ponytail" },
+    { id: "long", label: "Long" },
+    { id: "bun", label: "Bun" }
+  ],
+  hairColors: [
+    { id: "espresso", label: "Dark Brown", color: "#2c1d15" },
+    { id: "chestnut", label: "Chestnut", color: "#6a4028" },
+    { id: "auburn", label: "Auburn", color: "#9e4324" },
+    { id: "blonde", label: "Blonde", color: "#e5c168" },
+    { id: "black", label: "Jet Black", color: "#171a21" },
+    { id: "silver", label: "Silver", color: "#cad3de" },
+    { id: "teal", label: "Teal", color: "#2ec4b6" },
+    { id: "rose", label: "Rose", color: "#e26d9b" }
+  ],
+  hats: [
+    { id: "cap", label: "Cap" },
+    { id: "bucket", label: "Bucket" },
+    { id: "straw", label: "Sun Hat" },
+    { id: "beanie", label: "Beanie" },
+    { id: "none", label: "No Hat" }
+  ],
+  hatColors: [
+    { id: "teal", label: "Teal", color: "#4ecdc4" },
+    { id: "coral", label: "Coral", color: "#e76f51" },
+    { id: "gold", label: "Gold", color: "#f6bd60" },
+    { id: "forest", label: "Forest", color: "#2a9d8f" },
+    { id: "cobalt", label: "Cobalt", color: "#3a86ff" },
+    { id: "plum", label: "Plum", color: "#8338ec" },
+    { id: "crimson", label: "Crimson", color: "#d64550" },
+    { id: "slate", label: "Slate", color: "#2b3947" }
+  ],
+  outfitColors: [
+    { id: "rust", label: "Rust", color: "#b4533a" },
+    { id: "seafoam", label: "Seafoam", color: "#2a9d8f" },
+    { id: "navy", label: "Navy", color: "#355070" },
+    { id: "ochre", label: "Ochre", color: "#d99b38" },
+    { id: "violet", label: "Violet", color: "#6d597a" },
+    { id: "crimson", label: "Crimson", color: "#c13b46" },
+    { id: "denim", label: "Denim", color: "#457b9d" },
+    { id: "pine", label: "Pine", color: "#2d6a4f" }
+  ]
+};
+
+const DEFAULT_ANGLER = {
+  body: "guy",
+  skin: "#f0c8a0",
+  hairStyle: "short",
+  hairColor: "#2c1d15",
+  hat: "cap",
+  hatColor: "#4ecdc4",
+  outfitColor: "#b4533a"
+};
+
+function sanitizeAngler(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const isHex = (v) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
+  const validBody = ANGLER_OPTIONS.bodies.some((b) => b.id === src.body) ? src.body : DEFAULT_ANGLER.body;
+  const validHair = ANGLER_OPTIONS.hairStyles.some((h) => h.id === src.hairStyle) ? src.hairStyle : DEFAULT_ANGLER.hairStyle;
+  const validHat = ANGLER_OPTIONS.hats.some((h) => h.id === src.hat) ? src.hat : DEFAULT_ANGLER.hat;
+  return {
+    body: validBody,
+    skin: isHex(src.skin) ? src.skin : DEFAULT_ANGLER.skin,
+    hairStyle: validHair,
+    hairColor: isHex(src.hairColor) ? src.hairColor : DEFAULT_ANGLER.hairColor,
+    hat: validHat,
+    hatColor: isHex(src.hatColor) ? src.hatColor : DEFAULT_ANGLER.hatColor,
+    outfitColor: isHex(src.outfitColor) ? src.outfitColor : DEFAULT_ANGLER.outfitColor
+  };
+}
+
 function createDefaultState() {
   const book = {};
   for (const f of FISH_SPECIES) {
@@ -254,6 +340,7 @@ function createDefaultState() {
     cooler: [],
     book,
     company: { name: "", emblem: null },
+    angler: { ...DEFAULT_ANGLER },
     options: {
       theme: "auto",
       musicVol: 0.35,
@@ -460,6 +547,7 @@ function applyLoadedState(parsed) {
     activeBaitBonus,
     options,
     company: { ...fresh.company, ...(parsed.company || {}) },
+    angler: sanitizeAngler(parsed.angler),
     cooler,
     book
   };

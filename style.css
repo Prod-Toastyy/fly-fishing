@@ -296,8 +296,38 @@ body::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 16px;
   pointer-events: none;
+}
+
+.scene-hud-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scene-angler-btn {
+  pointer-events: auto;
+  background: rgba(10, 20, 30, 0.74);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(6px);
+  color: var(--text-main);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+}
+
+.scene-angler-btn:hover {
+  background: rgba(18, 34, 52, 0.88);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
 }
 
 .status-banner {
@@ -923,7 +953,96 @@ body::after {
 .company-head { display: flex; align-items: center; gap: 14px; }
 .company-menu-emblem { width: 84px; height: 84px; border-radius: 50%; flex-shrink: 0; }
 .company-head h2 { margin: 0; font-size: 1.25rem; }
-.company-head .btn { margin-top: 8px; }
+.company-head-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* ---------- Angler customization modal ---------- */
+.modal-angler-card { max-width: 720px; }
+.angler-editor {
+  display: grid;
+  grid-template-columns: minmax(220px, 260px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+.angler-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.angler-preview-canvas {
+  width: 100%;
+  aspect-ratio: 320 / 220;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: #13293d;
+  display: block;
+}
+.angler-preview-actions {
+  display: flex;
+  gap: 8px;
+}
+.angler-preview-actions .btn {
+  flex: 1;
+}
+.angler-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.angler-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.angler-group-label {
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.angler-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.angler-pill {
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+}
+.angler-pill.is-active {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.angler-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.angler-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.angler-swatch:hover {
+  transform: scale(1.12);
+}
+.angler-swatch.is-active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: scale(1.1);
+}
+@media (max-width: 640px) {
+  .angler-editor {
+    grid-template-columns: 1fr;
+  }
+}
 .menu-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
 .menu-section h3 { margin: 0 0 10px; font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
 .menu-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }

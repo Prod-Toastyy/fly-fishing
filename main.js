@@ -273,6 +273,12 @@ class FlyFishingGame {
     document.getElementById("btn-open-book").addEventListener("click", () => this.bookUI.open());
     document.getElementById("btn-open-travel").addEventListener("click", () => this.openTravelModal());
     document.getElementById("btn-open-options").addEventListener("click", () => this.openOptionsModal());
+    document.getElementById("btn-open-angler")?.addEventListener("click", () => this.openAnglerModal());
+    document.getElementById("btn-edit-angler")?.addEventListener("click", () => {
+      this.company?.closeMenu();
+      this.openAnglerModal();
+    });
+    document.getElementById("btn-angler-random")?.addEventListener("click", () => this.randomizeAngler());
     document.getElementById("btn-toggle-mute").addEventListener("click", () => {
       GameState.options.muted = !GameState.options.muted;
       sound.applyVolumes();
@@ -360,6 +366,7 @@ class FlyFishingGame {
       const keepOptions = GameState.options;
       const keepAllTime = GameState.totalCaughtAllTime;
       const keepCompany = GameState.company;
+      const keepAngler = GameState.angler;
 
       GameState = createDefaultState();
       GameState.pearls = keepPearls;
@@ -367,6 +374,7 @@ class FlyFishingGame {
       GameState.options = keepOptions;
       GameState.totalCaughtAllTime = keepAllTime;
       GameState.company = keepCompany;
+      GameState.angler = sanitizeAngler(keepAngler);
       this.resetFishingPhase();
       saveGameToLocal(true, true);
       this.company.closeMenu();
@@ -643,6 +651,167 @@ class FlyFishingGame {
   openOptionsModal() {
     this.syncOptionsInputs();
     document.getElementById("modal-options").classList.remove("hidden");
+  }
+
+  openAnglerModal() {
+    GameState.angler = sanitizeAngler(GameState.angler);
+    this.renderAnglerCustomizer();
+    document.getElementById("modal-angler")?.classList.remove("hidden");
+  }
+
+  updateAnglerField(key, value) {
+    const cur = sanitizeAngler(GameState.angler);
+    const next = { ...cur, [key]: value };
+    // Smoothly pair default hair when toggling Guy <-> Girl if still on the other's starter cut
+    if (key === "body" && value === "girl" && cur.hairStyle === "short") {
+      next.hairStyle = "ponytail";
+    } else if (key === "body" && value === "guy" && cur.hairStyle === "ponytail") {
+      next.hairStyle = "short";
+    }
+    GameState.angler = sanitizeAngler(next);
+    if (this.waterScene) this.waterScene.forceRedraw = true;
+    saveGameToLocal(true);
+    this.renderAnglerCustomizer();
+  }
+
+  randomizeAngler() {
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const body = pick(ANGLER_OPTIONS.bodies).id;
+    GameState.angler = sanitizeAngler({
+      body,
+      skin: pick(ANGLER_OPTIONS.skins).color,
+      hairStyle: pick(ANGLER_OPTIONS.hairStyles).id,
+      hairColor: pick(ANGLER_OPTIONS.hairColors).color,
+      hat: pick(ANGLER_OPTIONS.hats).id,
+      hatColor: pick(ANGLER_OPTIONS.hatColors).color,
+      outfitColor: pick(ANGLER_OPTIONS.outfitColors).color
+    });
+    if (this.waterScene) this.waterScene.forceRedraw = true;
+    saveGameToLocal(true);
+    this.renderAnglerCustomizer();
+  }
+
+  renderAnglerCustomizer() {
+    const root = document.getElementById("angler-controls");
+    if (!root || typeof ANGLER_OPTIONS === "undefined") return;
+    const angler = sanitizeAngler(GameState.angler);
+    root.innerHTML = "";
+
+    const addPillGroup = (label, key, items) => {
+      const group = document.createElement("div");
+      group.className = "angler-group";
+      const lbl = document.createElement("span");
+      lbl.className = "angler-group-label";
+      lbl.textContent = label;
+      const row = document.createElement("div");
+      row.className = "angler-pill-row";
+      for (const item of items) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-ghost angler-pill" + (angler[key] === item.id ? " is-active" : "");
+        btn.textContent = item.label;
+        btn.addEventListener("click", () => this.updateAnglerField(key, item.id));
+        row.appendChild(btn);
+      }
+      group.append(lbl, row);
+      root.appendChild(group);
+    };
+
+    const addSwatchGroup = (label, key, items) => {
+      const group = document.createElement("div");
+      group.className = "angler-group";
+      const lbl = document.createElement("span");
+      lbl.className = "angler-group-label";
+      lbl.textContent = label;
+      const row = document.createElement("div");
+      row.className = "angler-swatch-row";
+      for (const item of items) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "angler-swatch" + (angler[key].toLowerCase() === item.color.toLowerCase() ? " is-active" : "");
+        btn.style.background = item.color;
+        btn.title = item.label;
+        btn.setAttribute("aria-label", `${label}: ${item.label}`);
+        btn.addEventListener("click", () => this.updateAnglerField(key, item.color));
+        row.appendChild(btn);
+      }
+      group.append(lbl, row);
+      root.appendChild(group);
+    };
+
+    addPillGroup("Angler", "body", ANGLER_OPTIONS.bodies);
+    addSwatchGroup("Skin Tone", "skin", ANGLER_OPTIONS.skins);
+    addPillGroup("Hair Style", "hairStyle", ANGLER_OPTIONS.hairStyles);
+    addSwatchGroup("Hair Color", "hairColor", ANGLER_OPTIONS.hairColors);
+    addPillGroup("Hat", "hat", ANGLER_OPTIONS.hats);
+    addSwatchGroup(angler.hat === "none" ? "Accent / Hair Tie" : "Hat Color", "hatColor", ANGLER_OPTIONS.hatColors);
+    addSwatchGroup("Jacket Color", "outfitColor", ANGLER_OPTIONS.outfitColors);
+
+    this.renderAnglerPreview();
+  }
+
+  renderAnglerPreview() {
+    const canvas = document.getElementById("angler-preview-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    const zoneId = GameState.currentZone || "pier";
+    const pal = (typeof ZONE_PALETTES !== "undefined" && ZONE_PALETTES[zoneId]) || {
+      top: [0.22, 0.56, 0.52],
+      deep: [0.06, 0.22, 0.28],
+      foam: [0.88, 0.98, 0.90],
+      skyTop: [0.14, 0.25, 0.42],
+      skyBot: [0.96, 0.63, 0.36]
+    };
+
+    const horizonY = Math.round(h * 0.64);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, `rgb(${Math.round(pal.skyTop[0] * 255)}, ${Math.round(pal.skyTop[1] * 255)}, ${Math.round(pal.skyTop[2] * 255)})`);
+    skyGrad.addColorStop(1, `rgb(${Math.round(pal.skyBot[0] * 255)}, ${Math.round(pal.skyBot[1] * 255)}, ${Math.round(pal.skyBot[2] * 255)})`);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY);
+
+    const waterGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    waterGrad.addColorStop(0, `rgb(${Math.round(pal.top[0] * 255)}, ${Math.round(pal.top[1] * 255)}, ${Math.round(pal.top[2] * 255)})`);
+    waterGrad.addColorStop(1, `rgb(${Math.round(pal.deep[0] * 255)}, ${Math.round(pal.deep[1] * 255)}, ${Math.round(pal.deep[2] * 255)})`);
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    ctx.fillStyle = `rgba(${Math.round(pal.foam[0] * 255)}, ${Math.round(pal.foam[1] * 255)}, ${Math.round(pal.foam[2] * 255)}, 0.45)`;
+    ctx.fillRect(0, horizonY, w, 2);
+
+    const currentBoat = typeof getBoatByTier === "function"
+      ? getBoatByTier(typeof getCurrentBoatTier === "function" ? getCurrentBoatTier() : 1)
+      : { id: "boat_pier_skiff" };
+    const vecBoat = (typeof VECTOR_BOATS !== "undefined" && (VECTOR_BOATS[currentBoat.id] || VECTOR_BOATS.jon_boat_1)) || null;
+
+    ctx.save();
+    ctx.translate(w * 0.48, horizonY + 8);
+    const scale = 2.05;
+    ctx.scale(scale, scale);
+
+    if (vecBoat) vecBoat.draw(ctx, vecBoat.w);
+
+    const offX = vecBoat ? vecBoat.w * (vecBoat.anglerX || 0) : 0;
+    const offY = vecBoat ? (vecBoat.anglerY || 0) : 0;
+    ctx.save();
+    ctx.translate(offX, offY);
+    const rodAngle = typeof ROD !== "undefined" ? ROD.REST : -0.78;
+    const dir = { x: Math.cos(rodAngle), y: Math.sin(rodAngle) };
+    const pivot = { x: typeof ROD !== "undefined" ? ROD.PX : 6, y: typeof ROD !== "undefined" ? ROD.PY : -12 };
+    const len = 34;
+    const tipL = { x: pivot.x + len * dir.x, y: pivot.y + len * dir.y };
+    const ctrl = { x: pivot.x + 0.5 * len * dir.x - dir.y * 2, y: pivot.y + 0.5 * len * dir.y + dir.x * 2 };
+    if (typeof drawAnglerCharacter === "function") {
+      drawAnglerCharacter(ctx, GameState.angler, { lean: 0, hip: { x: 0, y: -4 }, pivot, tipL, ctrl, dir, showRod: true });
+    }
+    ctx.restore();
+
+    if (vecBoat && typeof vecBoat.drawFront === "function") {
+      vecBoat.drawFront(ctx, vecBoat.w);
+    }
+    ctx.restore();
   }
 
   syncOptionsInputs() {

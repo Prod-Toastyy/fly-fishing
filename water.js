@@ -15,6 +15,8 @@ uniform vec2 u_res;
 uniform vec3 u_topColor;
 uniform vec3 u_deepColor;
 uniform vec3 u_foamColor;
+uniform vec3 u_skyTop;
+uniform vec3 u_skyBot;
 
 void main() {
   vec2 uv = v_uv;
@@ -24,10 +26,10 @@ void main() {
 
   if (uv.y > surfaceY) {
     float skyT = clamp((uv.y - surfaceY) / 0.5, 0.0, 1.0);
-    vec3 duskSky = mix(vec3(0.98, 0.62, 0.34), vec3(0.14, 0.24, 0.42), skyT);
-    float sunGlow = exp(-length((uv - vec2(0.76, 0.68)) * vec2(2.2, 3.8)));
-    duskSky += vec3(1.0, 0.82, 0.48) * sunGlow * 0.55;
-    gl_FragColor = vec4(duskSky, 1.0);
+    vec3 skyCol = mix(u_skyBot, u_skyTop, pow(skyT, 0.85));
+    float sunGlow = exp(-length((uv - vec2(0.76, 0.72)) * vec2(2.2, 3.8)));
+    skyCol += vec3(1.0, 0.84, 0.52) * sunGlow * 0.42;
+    gl_FragColor = vec4(skyCol, 1.0);
     return;
   }
 
@@ -47,24 +49,83 @@ void main() {
 `;
 
 const ZONE_PALETTES = {
-  pier:  { top: [0.22, 0.56, 0.52], deep: [0.06, 0.22, 0.28], foam: [0.88, 0.98, 0.90] },
-  lake:  { top: [0.20, 0.50, 0.74], deep: [0.05, 0.17, 0.34], foam: [0.86, 0.95, 1.00] },
-  river: { top: [0.68, 0.43, 0.24], deep: [0.18, 0.14, 0.22], foam: [1.00, 0.88, 0.72] },
-  coast: { top: [0.18, 0.64, 0.76], deep: [0.06, 0.22, 0.36], foam: [0.90, 0.99, 1.00] },
-  ocean: { top: [0.12, 0.38, 0.64], deep: [0.03, 0.10, 0.24], foam: [0.82, 0.96, 0.95] }
+  pier: {
+    top: [0.22, 0.56, 0.52],
+    deep: [0.06, 0.22, 0.28],
+    foam: [0.88, 0.98, 0.90],
+    skyTop: [0.14, 0.25, 0.42],
+    skyBot: [0.96, 0.63, 0.36]
+  },
+  lake: {
+    top: [0.20, 0.50, 0.74],
+    deep: [0.05, 0.17, 0.34],
+    foam: [0.86, 0.95, 1.00],
+    skyTop: [0.11, 0.21, 0.36],
+    skyBot: [0.64, 0.78, 0.86]
+  },
+  river: {
+    top: [0.68, 0.43, 0.24],
+    deep: [0.18, 0.14, 0.22],
+    foam: [1.00, 0.88, 0.72],
+    skyTop: [0.22, 0.17, 0.31],
+    skyBot: [0.96, 0.59, 0.30]
+  },
+  coast: {
+    top: [0.18, 0.64, 0.76],
+    deep: [0.06, 0.22, 0.36],
+    foam: [0.90, 0.99, 1.00],
+    skyTop: [0.17, 0.18, 0.38],
+    skyBot: [0.98, 0.54, 0.42]
+  },
+  ocean: {
+    top: [0.12, 0.38, 0.64],
+    deep: [0.03, 0.10, 0.24],
+    foam: [0.82, 0.96, 0.95],
+    skyTop: [0.06, 0.13, 0.27],
+    skyBot: [0.36, 0.54, 0.70]
+  }
 };
+
+function shadeHexColor(hex, delta) {
+  if (typeof hex !== "string" || !/^#[0-9a-fA-F]{6}$/.test(hex)) return hex || "#888888";
+  const r = Math.max(0, Math.min(255, parseInt(hex.slice(1, 3), 16) + delta));
+  const g = Math.max(0, Math.min(255, parseInt(hex.slice(3, 5), 16) + delta));
+  const b = Math.max(0, Math.min(255, parseInt(hex.slice(5, 7), 16) + delta));
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
 
 const VECTOR_BOATS = {
   jon_boat_1: {
-    w: 92,
-    anglerX: 0.16,
+    w: 94,
+    anglerX: 0,
+    anglerY: 0,
     draw(ctx, w) {
       const hw = w * 0.5;
+      // Small outboard motor at stern
       ctx.fillStyle = "#2b3947";
-      ctx.fillRect(-hw - 5, -10, 7, 11);
+      ctx.fillRect(-hw - 5, -11, 7, 13);
       ctx.fillStyle = "#4ecdc4";
-      ctx.fillRect(-hw - 4, -9, 5, 3);
+      ctx.fillRect(-hw - 4, -10, 5, 3);
+      ctx.fillStyle = "#1d2731";
+      ctx.fillRect(-hw - 3, 2, 3, 6);
 
+      // Interior cockpit & benches behind the fisher
+      ctx.fillStyle = "#4b2c15";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.96, -6);
+      ctx.lineTo(hw * 0.76, -6);
+      ctx.lineTo(hw * 0.95, -11);
+      ctx.lineTo(hw * 0.74, 4);
+      ctx.lineTo(-hw * 0.84, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#9c6234";
+      ctx.fillRect(-hw * 0.70, -8, 12, 3.5);
+      ctx.fillRect(hw * 0.34, -8, 12, 3.5);
+    },
+    drawFront(ctx, w) {
+      const hw = w * 0.5;
       ctx.fillStyle = "#6f4524";
       ctx.strokeStyle = "#f6bd60";
       ctx.lineWidth = 2;
@@ -78,15 +139,45 @@ const VECTOR_BOATS = {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#9c6234";
-      ctx.fillRect(-hw * 0.55, -8, 12, 4);
-      ctx.fillRect(hw * 0.22, -8, 12, 4);
+      ctx.strokeStyle = "rgba(44, 24, 10, 0.45)";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.86, 3);
+      ctx.lineTo(hw * 0.82, 3);
+      ctx.stroke();
     }
   },
   skiff_2: {
-    w: 102,
-    anglerX: 0.14,
+    w: 104,
+    anglerX: 0,
+    anglerY: -1,
     draw(ctx, w) {
+      const hw = w * 0.5;
+      // Stern outboard
+      ctx.fillStyle = "#243447";
+      ctx.fillRect(-hw * 0.92 - 5, -12, 7, 14);
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(-hw * 0.92 - 4, -10.5, 5, 2.5);
+
+      // Interior recess
+      ctx.fillStyle = "#5c2f16";
+      ctx.fillRect(-hw * 0.82, -7, w * 0.76, 10);
+
+      // Aft steering console (placed cleanly behind centered fisher)
+      ctx.fillStyle = "#c97a42";
+      ctx.fillRect(-hw * 0.60, -15, 16, 10);
+      ctx.fillStyle = "#203347";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.56, -15);
+      ctx.lineTo(-hw * 0.50, -19.5);
+      ctx.lineTo(-hw * 0.34, -19.5);
+      ctx.lineTo(-hw * 0.30, -15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#8ecae6";
+      ctx.fillRect(-hw * 0.49, -18.3, 6.5, 2.6);
+    },
+    drawFront(ctx, w) {
       const hw = w * 0.5;
       ctx.fillStyle = "#8d4925";
       ctx.strokeStyle = "#ffd166";
@@ -101,16 +192,56 @@ const VECTOR_BOATS = {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#c97a42";
-      ctx.fillRect(hw * 0.1, -14, 14, 9);
-      ctx.fillStyle = "#203347";
-      ctx.fillRect(hw * 0.13, -12, 8, 4);
+      ctx.strokeStyle = "rgba(255, 224, 150, 0.35)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.82, 2);
+      ctx.lineTo(hw * 0.72, 2);
+      ctx.stroke();
     }
   },
   river_cat_3: {
-    w: 112,
-    anglerX: 0.12,
+    w: 114,
+    anglerX: 0,
+    anglerY: -1,
     draw(ctx, w) {
+      const hw = w * 0.5;
+      // Interior deck
+      ctx.fillStyle = "#18303a";
+      ctx.fillRect(-hw * 0.86, -6, w * 0.78, 10);
+
+      // Sleek aft sportfishing arch / rod-holder frame (leaves center wide open)
+      ctx.strokeStyle = "#e9c46a";
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.74, -5);
+      ctx.lineTo(-hw * 0.62, -23);
+      ctx.lineTo(-hw * 0.28, -23);
+      ctx.lineTo(-hw * 0.22, -5);
+      ctx.stroke();
+
+      // Rear angled rocket-launcher rod holders
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.64, -22);
+      ctx.lineTo(-hw * 0.74, -28);
+      ctx.moveTo(-hw * 0.54, -23);
+      ctx.lineTo(-hw * 0.63, -29);
+      ctx.stroke();
+
+      // Forward bow casting cleat & rail
+      ctx.strokeStyle = "#e9c46a";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.44, -6);
+      ctx.lineTo(hw * 0.48, -10);
+      ctx.lineTo(hw * 0.86, -14);
+      ctx.lineTo(hw * 0.92, -11);
+      ctx.stroke();
+    },
+    drawFront(ctx, w) {
       const hw = w * 0.5;
       ctx.fillStyle = "#264653";
       ctx.strokeStyle = "#f4a261";
@@ -126,21 +257,55 @@ const VECTOR_BOATS = {
       ctx.stroke();
 
       ctx.fillStyle = "#f4a261";
-      ctx.fillRect(-hw * 0.84, -2, w * 0.84, 3.5);
-      ctx.strokeStyle = "#e9c46a";
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(hw * 0.05, -5);
-      ctx.lineTo(hw * 0.18, -22);
-      ctx.lineTo(hw * 0.52, -22);
-      ctx.lineTo(hw * 0.62, -5);
-      ctx.stroke();
+      ctx.fillRect(-hw * 0.84, -1.5, w * 0.82, 3.2);
     }
   },
   coastal_dory_4: {
-    w: 122,
-    anglerX: 0.1,
+    w: 124,
+    anglerX: 0,
+    anglerY: -2,
     draw(ctx, w) {
+      const hw = w * 0.5;
+      // Interior cockpit
+      ctx.fillStyle = "#12243c";
+      ctx.fillRect(-hw * 0.84, -8, w * 0.8, 12);
+
+      // Tidy aft white coastal cabin behind the centered fisher
+      ctx.fillStyle = "#f1faee";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.78, -7);
+      ctx.lineTo(-hw * 0.74, -21);
+      ctx.lineTo(-hw * 0.30, -21);
+      ctx.lineTo(-hw * 0.22, -7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cabin roof trim & tinted blue side/front windows
+      ctx.fillStyle = "#48cae4";
+      ctx.fillRect(-hw * 0.67, -18, 12, 6);
+      ctx.fillRect(-hw * 0.43, -18, 9, 6);
+      ctx.fillStyle = "#1d3557";
+      ctx.fillRect(-hw * 0.77, -22, hw * 0.50, 2.2);
+
+      // Swept-back short whip antenna
+      ctx.strokeStyle = "#f6bd60";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.56, -22);
+      ctx.lineTo(-hw * 0.68, -33);
+      ctx.stroke();
+
+      // Bow safety rail
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.44, -7);
+      ctx.lineTo(hw * 0.48, -12);
+      ctx.lineTo(hw * 0.86, -18);
+      ctx.lineTo(hw * 0.94, -15);
+      ctx.stroke();
+    },
+    drawFront(ctx, w) {
       const hw = w * 0.5;
       ctx.fillStyle = "#1d3557";
       ctx.strokeStyle = "#48cae4";
@@ -155,58 +320,175 @@ const VECTOR_BOATS = {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#f1faee";
-      ctx.beginPath();
-      ctx.moveTo(hw * 0.14, -7);
-      ctx.lineTo(hw * 0.26, -19);
-      ctx.lineTo(hw * 0.68, -19);
-      ctx.lineTo(hw * 0.82, -7);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = "#f6bd60";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(hw * 0.38, -19);
-      ctx.lineTo(hw * 0.38, -36);
-      ctx.stroke();
+      ctx.fillStyle = "rgba(241, 250, 238, 0.82)";
+      ctx.fillRect(-hw * 0.78, 5, w * 0.72, 2.2);
     }
   },
   deep_trawler_5: {
-    w: 134,
-    anglerX: 0.09,
+    w: 142,
+    anglerX: 0,
+    anglerY: -2,
     draw(ctx, w) {
       const hw = w * 0.5;
+      // Open midship sportfishing cockpit interior
+      ctx.fillStyle = "#0b1a2e";
+      ctx.fillRect(-hw * 0.86, -9, w * 0.84, 14);
+
+      // Swept-back offshore outrigger fishing poles from aft flybridge
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.44, -25);
+      ctx.lineTo(-hw * 0.92, -39);
+      ctx.moveTo(-hw * 0.34, -25);
+      ctx.lineTo(-hw * 0.76, -37);
+      ctx.stroke();
+
+      // Sleek aft offshore wheelhouse / sportfisher cabin (raked forward, zero cross/chapel shape)
+      ctx.fillStyle = "#eef6f9";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.80, -8);
+      ctx.lineTo(-hw * 0.74, -24);
+      ctx.lineTo(-hw * 0.25, -24);
+      ctx.lineTo(-hw * 0.16, -8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Lower cabin navy accent stripe
+      ctx.fillStyle = "#1d4e6f";
+      ctx.fillRect(-hw * 0.79, -12, hw * 0.62, 3.2);
+
+      // Panoramic tinted bridge windows (angled forward)
+      ctx.fillStyle = "#133c55";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.69, -21);
+      ctx.lineTo(-hw * 0.27, -21);
+      ctx.lineTo(-hw * 0.21, -14);
+      ctx.lineTo(-hw * 0.69, -14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cyan glass reflection panes
+      ctx.fillStyle = "#48cae4";
+      ctx.fillRect(-hw * 0.66, -20, 11, 5);
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.46, -20);
+      ctx.lineTo(-hw * 0.29, -20);
+      ctx.lineTo(-hw * 0.24, -15);
+      ctx.lineTo(-hw * 0.46, -15);
+      ctx.closePath();
+      ctx.fill();
+
+      // Aerodynamic flybridge visor overhang
       ctx.fillStyle = "#132a4a";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.78, -24);
+      ctx.lineTo(-hw * 0.18, -24);
+      ctx.lineTo(-hw * 0.22, -26.8);
+      ctx.lineTo(-hw * 0.74, -26.8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sleek swept-back marine radar arch + smooth white radome capsule
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.60, -26);
+      ctx.quadraticCurveTo(-hw * 0.66, -33, -hw * 0.50, -34);
+      ctx.lineTo(-hw * 0.36, -34);
+      ctx.quadraticCurveTo(-hw * 0.30, -33, -hw * 0.32, -26);
+      ctx.stroke();
+
+      // Marine radar dome (smooth white capsule)
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(-hw * 0.44, -35.8, 7.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Navigation beacon LED on radar dome
+      ctx.fillStyle = "#80ed99";
+      ctx.beginPath();
+      ctx.arc(-hw * 0.44, -39.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stainless bow pulpit rail framing the forward casting deck
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hw * 0.34, -8);
+      ctx.lineTo(hw * 0.38, -14);
+      ctx.lineTo(hw * 0.88, -22);
+      ctx.lineTo(hw * 0.96, -18);
+      ctx.moveTo(hw * 0.62, -10);
+      ctx.lineTo(hw * 0.64, -18);
+      ctx.stroke();
+    },
+    drawFront(ctx, w) {
+      const hw = w * 0.5;
+      // Muscular deep-sea flared hull
+      ctx.fillStyle = "#0f2540";
       ctx.strokeStyle = "#80ed99";
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.3;
       ctx.beginPath();
       ctx.moveTo(-hw * 0.95, -8);
-      ctx.lineTo(hw * 0.62, -8);
-      ctx.quadraticCurveTo(hw * 0.96, -9, hw, -21);
-      ctx.quadraticCurveTo(hw * 0.86, 14, hw * 0.3, 15);
-      ctx.lineTo(-hw * 0.8, 15);
+      ctx.lineTo(hw * 0.58, -8);
+      ctx.quadraticCurveTo(hw * 0.94, -10, hw, -21);
+      ctx.quadraticCurveTo(hw * 0.86, 14, hw * 0.32, 15.5);
+      ctx.lineTo(-hw * 0.82, 15.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#e2ece9";
-      ctx.fillRect(hw * 0.12, -24, 34, 16);
-      ctx.fillStyle = "#48cae4";
-      ctx.fillRect(hw * 0.18, -21, 9, 6);
-      ctx.fillRect(hw * 0.31, -21, 9, 6);
+      // Lower keel shadow band
+      ctx.fillStyle = "rgba(6, 16, 30, 0.52)";
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.87, 5);
+      ctx.lineTo(hw * 0.78, 5);
+      ctx.quadraticCurveTo(hw * 0.62, 14, hw * 0.32, 14.5);
+      ctx.lineTo(-hw * 0.81, 14.5);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.strokeStyle = "#ffd166";
+      // Bright cyan waterline boot stripe
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.88, 3.5);
+      ctx.lineTo(hw * 0.80, 3.5);
+      ctx.stroke();
+
+      // Hull portholes (brass rim + sea-blue glass)
+      for (const px of [-hw * 0.52, -hw * 0.32, -hw * 0.12]) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(px, -2, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Life preserver ring on aft hull
+      ctx.strokeStyle = "#f97316";
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(hw * 0.28, -24);
-      ctx.lineTo(hw * 0.28, -40);
-      ctx.moveTo(hw * 0.2, -35);
-      ctx.lineTo(hw * 0.36, -35);
+      ctx.arc(-hw * 0.76, -1.5, 4, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([2.2, 4.1]);
+      ctx.beginPath();
+      ctx.arc(-hw * 0.76, -1.5, 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
   }
 };
+VECTOR_BOATS.boat_pier_skiff = VECTOR_BOATS.jon_boat_1;
 
 const WATERLINE = 0.50;
 
@@ -215,9 +497,330 @@ const ROD = {
   BACK: -2.55,
   FWD: -0.12,
   LEN: 52,
-  PX: 3,
+  PX: 6,
   PY: -12
 };
+
+function drawAnglerCharacter(ctx, rawAngler, opts = {}) {
+  const angler = (typeof sanitizeAngler === "function")
+    ? sanitizeAngler(rawAngler)
+    : {
+        body: "guy",
+        skin: "#f0c8a0",
+        hairStyle: "short",
+        hairColor: "#2c1d15",
+        hat: "cap",
+        hatColor: "#4ecdc4",
+        outfitColor: "#b4533a"
+      };
+
+  const lean = opts.lean || 0;
+  const hip = opts.hip || { x: 0, y: -4 };
+  const isGirl = angler.body === "girl";
+  const outfitMain = angler.outfitColor;
+  const outfitDark = shadeHexColor(outfitMain, -28);
+  const outfitLight = shadeHexColor(outfitMain, 26);
+  const skinShadow = shadeHexColor(angler.skin, -22);
+  const hairDark = shadeHexColor(angler.hairColor, -22);
+  const hatDark = shadeHexColor(angler.hatColor, -28);
+
+  ctx.save();
+  ctx.translate(hip.x, hip.y);
+  ctx.rotate(lean);
+  ctx.translate(-hip.x, -hip.y);
+
+  // 1. Back hair layer (behind shoulders & head)
+  ctx.fillStyle = angler.hairColor;
+  if (angler.hairStyle === "ponytail") {
+    ctx.beginPath();
+    ctx.moveTo(-4.6, -26.5);
+    ctx.quadraticCurveTo(-11.5, -26.5, -11.2, -18.8);
+    ctx.quadraticCurveTo(-8.4, -17.8, -7.2, -21.5);
+    ctx.quadraticCurveTo(-6.8, -24.2, -4.4, -24.2);
+    ctx.closePath();
+    ctx.fill();
+    // Hair tie accent
+    ctx.fillStyle = angler.hatColor;
+    ctx.fillRect(-6.0, -26.6, 2.0, 2.6);
+  } else if (angler.hairStyle === "long") {
+    ctx.beginPath();
+    ctx.moveTo(-5.2, -27.5);
+    ctx.quadraticCurveTo(-8.2, -21.5, -7.6, -13.2);
+    ctx.quadraticCurveTo(-3.2, -11.8, 0.8, -14.2);
+    ctx.lineTo(1.2, -25.5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (angler.hairStyle === "bun") {
+    ctx.beginPath();
+    ctx.arc(-6.2, -28.4, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = angler.hatColor;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(-5.4, -27.8, 2.1, 0.5, 2.6);
+    ctx.stroke();
+  }
+
+  // 2. Torso / fishing jacket (centered around x = 0)
+  ctx.fillStyle = outfitMain;
+  if (isGirl) {
+    ctx.beginPath();
+    ctx.moveTo(-5.4, -19.8);
+    ctx.quadraticCurveTo(0, -21.0, 5.4, -19.8);
+    ctx.lineTo(4.7, -11.5);
+    ctx.lineTo(6.1, -2.0);
+    ctx.lineTo(-6.1, -2.0);
+    ctx.lineTo(-4.7, -11.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle jacket lapel / collar scarf accent
+    ctx.fillStyle = outfitLight;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, -20.2);
+    ctx.lineTo(0, -16.8);
+    ctx.lineTo(3.6, -20.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Waist cinch / pocket detail
+    ctx.strokeStyle = outfitDark;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -11.5);
+    ctx.lineTo(4.5, -11.5);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-6.4, -17.0);
+    ctx.quadraticCurveTo(-6.4, -20.2, -3.2, -20.2);
+    ctx.lineTo(3.2, -20.2);
+    ctx.quadraticCurveTo(6.4, -20.2, 6.4, -17.0);
+    ctx.lineTo(6.4, -2.0);
+    ctx.lineTo(-6.4, -2.0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fishing vest front panel & collar detail
+    ctx.fillStyle = outfitDark;
+    ctx.fillRect(-5.0, -18.4, 3.8, 12.5);
+    ctx.fillRect(1.2, -18.4, 3.8, 12.5);
+    ctx.fillStyle = outfitLight;
+    ctx.fillRect(-2.6, -20.4, 5.2, 2.4);
+  }
+
+  // 3. Neck & Head (centered at x = 0)
+  ctx.fillStyle = skinShadow;
+  ctx.fillRect(-1.8, -22.2, 3.6, 2.8);
+
+  ctx.fillStyle = angler.skin;
+  ctx.beginPath();
+  ctx.arc(0, -25.8, 5.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm cheek tint
+  ctx.fillStyle = isGirl ? "rgba(235, 118, 128, 0.34)" : "rgba(220, 125, 110, 0.20)";
+  ctx.beginPath();
+  ctx.arc(2.2, -24.5, 1.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye & friendly smile (facing right toward water)
+  ctx.fillStyle = "#1b1918";
+  ctx.beginPath();
+  ctx.arc(2.5, -26.2, 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  if (isGirl) {
+    ctx.strokeStyle = "#1b1918";
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(3.0, -26.7);
+    ctx.lineTo(3.9, -27.2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = shadeHexColor(angler.skin, -55);
+  ctx.lineWidth = 0.85;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(2.2, -24.3, 1.4, 0.15, 1.25);
+  ctx.stroke();
+
+  // 4. Top / Front hair
+  ctx.fillStyle = angler.hairColor;
+  if (angler.hairStyle === "short") {
+    ctx.beginPath();
+    ctx.arc(-0.4, -26.4, 5.5, Math.PI * 0.82, Math.PI * 1.98);
+    ctx.quadraticCurveTo(2.4, -28.4, -2.5, -27.5);
+    ctx.quadraticCurveTo(-4.8, -25.8, -4.4, -23.4);
+    ctx.closePath();
+    ctx.fill();
+  } else if (angler.hairStyle === "spiky") {
+    ctx.beginPath();
+    ctx.arc(-0.4, -26.4, 5.4, Math.PI * 0.85, Math.PI * 1.95);
+    ctx.lineTo(4.2, -31.0);
+    ctx.lineTo(2.0, -29.8);
+    ctx.lineTo(0.8, -32.8);
+    ctx.lineTo(-1.2, -30.5);
+    ctx.lineTo(-3.4, -32.4);
+    ctx.lineTo(-4.4, -29.5);
+    ctx.lineTo(-6.6, -29.6);
+    ctx.lineTo(-5.0, -24.0);
+    ctx.closePath();
+    ctx.fill();
+  } else if (angler.hairStyle === "ponytail" || angler.hairStyle === "bun") {
+    ctx.beginPath();
+    ctx.arc(-0.4, -26.3, 5.5, Math.PI * 0.82, Math.PI * 1.98);
+    ctx.quadraticCurveTo(3.2, -28.2, 0.2, -27.6);
+    ctx.quadraticCurveTo(-3.8, -27.2, -4.6, -23.6);
+    ctx.closePath();
+    ctx.fill();
+    // Soft side bangs
+    ctx.beginPath();
+    ctx.moveTo(1.2, -30.6);
+    ctx.quadraticCurveTo(4.6, -29.8, 4.4, -27.6);
+    ctx.quadraticCurveTo(2.5, -28.6, 0.6, -28.6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (angler.hairStyle === "long") {
+    ctx.beginPath();
+    ctx.arc(-0.4, -26.3, 5.5, Math.PI * 0.78, Math.PI * 2.02);
+    ctx.quadraticCurveTo(3.5, -28.2, 0.5, -27.8);
+    ctx.lineTo(-2.6, -24.0);
+    ctx.lineTo(-5.4, -23.2);
+    ctx.closePath();
+    ctx.fill();
+    // Side framing strand
+    ctx.fillStyle = hairDark;
+    ctx.beginPath();
+    ctx.moveTo(-4.2, -26.8);
+    ctx.quadraticCurveTo(-5.4, -22.2, -4.0, -17.8);
+    ctx.quadraticCurveTo(-2.2, -19.2, -2.8, -24.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 5. Hat
+  if (angler.hat === "cap") {
+    ctx.fillStyle = angler.hatColor;
+    ctx.beginPath();
+    ctx.arc(-0.2, -27.4, 5.6, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.closePath();
+    ctx.fill();
+    // Forward cap visor brim
+    ctx.fillStyle = hatDark;
+    ctx.beginPath();
+    ctx.moveTo(-5.6, -27.5);
+    ctx.lineTo(8.8, -27.5);
+    ctx.quadraticCurveTo(9.2, -25.8, 6.2, -25.8);
+    ctx.lineTo(-5.4, -25.8);
+    ctx.closePath();
+    ctx.fill();
+    // Top button
+    ctx.fillStyle = hatDark;
+    ctx.beginPath();
+    ctx.arc(-0.2, -33.1, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (angler.hat === "bucket") {
+    ctx.fillStyle = angler.hatColor;
+    ctx.beginPath();
+    ctx.moveTo(-5.2, -27.6);
+    ctx.lineTo(-4.1, -32.4);
+    ctx.quadraticCurveTo(0, -33.2, 4.1, -32.4);
+    ctx.lineTo(5.2, -27.6);
+    ctx.closePath();
+    ctx.fill();
+    // Band
+    ctx.fillStyle = hatDark;
+    ctx.fillRect(-5.0, -29.1, 10.0, 1.5);
+    // Angled floppy brim
+    ctx.fillStyle = angler.hatColor;
+    ctx.beginPath();
+    ctx.moveTo(-8.4, -26.1);
+    ctx.quadraticCurveTo(0, -29.0, 8.4, -26.1);
+    ctx.lineTo(7.4, -25.0);
+    ctx.quadraticCurveTo(0, -27.2, -7.4, -25.0);
+    ctx.closePath();
+    ctx.fill();
+  } else if (angler.hat === "straw") {
+    // Wide breezy sun/straw hat with custom-colored ribbon band
+    ctx.fillStyle = "#ebd294";
+    ctx.beginPath();
+    ctx.ellipse(0, -27.6, 9.6, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -27.8);
+    ctx.quadraticCurveTo(-4.5, -33.2, 0, -33.2);
+    ctx.quadraticCurveTo(4.5, -33.2, 4.8, -27.8);
+    ctx.closePath();
+    ctx.fill();
+    // Ribbon band in hatColor
+    ctx.fillStyle = angler.hatColor;
+    ctx.fillRect(-4.9, -29.2, 9.8, 1.7);
+    ctx.strokeStyle = "#c9a85d";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(0, -27.6, 9.6, 2.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (angler.hat === "beanie") {
+    ctx.fillStyle = angler.hatColor;
+    ctx.beginPath();
+    ctx.arc(-0.2, -27.5, 5.7, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    // Ribbed folded cuff
+    ctx.fillStyle = hatDark;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, -28.6);
+    ctx.lineTo(4.6, -28.6);
+    ctx.quadraticCurveTo(5.8, -28.6, 5.8, -27.25);
+    ctx.quadraticCurveTo(5.8, -25.9, 4.6, -25.9);
+    ctx.lineTo(-4.8, -25.9);
+    ctx.quadraticCurveTo(-6.0, -25.9, -6.0, -27.25);
+    ctx.quadraticCurveTo(-6.0, -28.6, -4.8, -28.6);
+    ctx.closePath();
+    ctx.fill();
+    // Top pom-pom
+    ctx.fillStyle = angler.hatColor;
+    ctx.beginPath();
+    ctx.arc(-0.2, -34.0, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  // 6. Front Arm + Hand + Rod
+  if (opts.showRod !== false && opts.pivot && opts.tipL && opts.ctrl && opts.dir) {
+    const { pivot, tipL, ctrl, dir } = opts;
+    ctx.strokeStyle = outfitDark;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(1.2, -16.5);
+    ctx.lineTo(pivot.x, pivot.y);
+    ctx.stroke();
+
+    // Hand gripping cork handle
+    ctx.fillStyle = angler.skin;
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rod blank
+    ctx.strokeStyle = "#f6bd60";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.quadraticCurveTo(ctrl.x, ctrl.y, tipL.x, tipL.y);
+    ctx.stroke();
+
+    // Cork grip
+    ctx.strokeStyle = "#5b3a1c";
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(pivot.x - dir.x * 4, pivot.y - dir.y * 4);
+    ctx.lineTo(pivot.x + dir.x * 8.5, pivot.y + dir.y * 8.5);
+    ctx.stroke();
+  }
+}
 
 function clamp01(x) { return Math.max(0, Math.min(1, x)); }
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
@@ -327,7 +930,9 @@ class WaterScene {
       res: gl.getUniformLocation(prog, "u_res"),
       topColor: gl.getUniformLocation(prog, "u_topColor"),
       deepColor: gl.getUniformLocation(prog, "u_deepColor"),
-      foamColor: gl.getUniformLocation(prog, "u_foamColor")
+      foamColor: gl.getUniformLocation(prog, "u_foamColor"),
+      skyTop: gl.getUniformLocation(prog, "u_skyTop"),
+      skyBot: gl.getUniformLocation(prog, "u_skyBot")
     };
     this.useWebGL = true;
   }
@@ -512,6 +1117,8 @@ class WaterScene {
       gl.uniform3fv(this.uniforms.topColor, pal.top);
       gl.uniform3fv(this.uniforms.deepColor, pal.deep);
       gl.uniform3fv(this.uniforms.foamColor, pal.foam);
+      gl.uniform3fv(this.uniforms.skyTop, pal.skyTop || [0.14, 0.25, 0.42]);
+      gl.uniform3fv(this.uniforms.skyBot, pal.skyBot || [0.96, 0.63, 0.36]);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
@@ -521,9 +1128,11 @@ class WaterScene {
   render2DWaterBackdrop(ctx, w, h, pal, zoneId) {
     const waterTopY = Math.round(h * WATERLINE);
     if (!this._bgCache || this._bgCache.w !== w || this._bgCache.h !== h || this._bgCache.zoneId !== zoneId) {
+      const skyTop = pal.skyTop || [0.14, 0.25, 0.42];
+      const skyBot = pal.skyBot || [0.96, 0.63, 0.36];
       const skyGrad = ctx.createLinearGradient(0, 0, 0, waterTopY);
-      skyGrad.addColorStop(0, "#23395d");
-      skyGrad.addColorStop(1, "#f4a261");
+      skyGrad.addColorStop(0, `rgb(${Math.round(skyTop[0] * 255)}, ${Math.round(skyTop[1] * 255)}, ${Math.round(skyTop[2] * 255)})`);
+      skyGrad.addColorStop(1, `rgb(${Math.round(skyBot[0] * 255)}, ${Math.round(skyBot[1] * 255)}, ${Math.round(skyBot[2] * 255)})`);
 
       const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
       waterGrad.addColorStop(0, `rgb(${Math.round(pal.top[0] * 255)}, ${Math.round(pal.top[1] * 255)}, ${Math.round(pal.top[2] * 255)})`);
@@ -539,11 +1148,277 @@ class WaterScene {
     ctx.fillRect(0, waterTopY, w, Math.max(1, Math.round(2 * this.dpr)));
   }
 
-  drawZoneScenery(ctx, w, h, waterY, u, zoneId) {
-    const shoreY = waterY(0.08);
+  clipAboveWaterline(ctx, w, h, waterY, waveAmp) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    if (!waveAmp) {
+      const y = h * WATERLINE;
+      ctx.lineTo(w, y);
+      ctx.lineTo(0, y);
+    } else {
+      const steps = 36;
+      for (let i = steps; i >= 0; i--) {
+        const xr = i / steps;
+        ctx.lineTo(xr * w, waterY(xr) + 1);
+      }
+    }
+    ctx.closePath();
+    ctx.clip();
+  }
+
+  drawRidgeLayer(ctx, w, baseY, maxH, points, topColor, bottomColor, smooth = false) {
+    const grad = ctx.createLinearGradient(0, baseY - maxH, 0, baseY);
+    grad.addColorStop(0, topColor);
+    grad.addColorStop(1, bottomColor);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-2, baseY + 12);
+    const first = points[0];
+    ctx.lineTo(first[0] * w, baseY - first[1] * maxH);
+    if (smooth) {
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const mx = ((prev[0] + curr[0]) * 0.5) * w;
+        const my = baseY - ((prev[1] + curr[1]) * 0.5) * maxH;
+        ctx.quadraticCurveTo(prev[0] * w, baseY - prev[1] * maxH, mx, my);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last[0] * w, baseY - last[1] * maxH);
+    } else {
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0] * w, baseY - points[i][1] * maxH);
+      }
+    }
+    ctx.lineTo(w + 2, baseY + 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawHorizonFog(ctx, w, baseY, fogH, rgb, alpha, timeSec = 0, driftSpeed = 0) {
+    const grad = ctx.createLinearGradient(0, baseY - fogH, 0, baseY + 6);
+    grad.addColorStop(0, `rgba(${rgb}, 0)`);
+    grad.addColorStop(0.58, `rgba(${rgb}, ${(alpha * 0.58).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, baseY - fogH, w, fogH + 8);
+
+    if (this.quality !== "off" && driftSpeed !== 0) {
+      const banks = 5;
+      for (let i = 0; i < banks; i++) {
+        const phase = (i / banks + (timeSec * driftSpeed) * (0.7 + (i % 3) * 0.22)) % 1.3;
+        const cx = (phase - 0.15) * w;
+        const cy = baseY - fogH * (0.18 + (i % 3) * 0.14);
+        const rx = w * (0.15 + (i % 2) * 0.07);
+        const ry = fogH * (0.28 + (i % 3) * 0.08);
+        const bg = ctx.createRadialGradient(cx, cy, ry * 0.1, cx, cy, rx);
+        bg.addColorStop(0, `rgba(${rgb}, ${(alpha * 0.52).toFixed(3)})`);
+        bg.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  drawZoneScenery(ctx, w, h, waterY, u, zoneId, timeSec = 0, waveAmp = 1) {
+    const baseY = h * WATERLINE + 6 * u;
+    const skyH = h * WATERLINE;
+
+    // 1. Area-specific stationary mountains, cliffs & atmospheric fog (clipped cleanly above the waves)
     ctx.save();
+    this.clipAboveWaterline(ctx, w, h, waterY, waveAmp);
 
     if (zoneId === "pier") {
+      // Soft rolling lakeside hills & warm dusk mist across the distant shore
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.34,
+        [[0, 0.34], [0.14, 0.44], [0.28, 0.30], [0.45, 0.50], [0.62, 0.38], [0.78, 0.56], [0.92, 0.42], [1, 0.48]],
+        "rgba(42, 62, 86, 0.56)", "rgba(120, 128, 134, 0.20)", true
+      );
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.24, "248, 206, 156", 0.20, timeSec, 0.004);
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.22,
+        [[0, 0.22], [0.18, 0.30], [0.36, 0.18], [0.54, 0.34], [0.72, 0.44], [0.88, 0.32], [1, 0.38]],
+        "rgba(24, 52, 62, 0.72)", "rgba(38, 72, 74, 0.34)", true
+      );
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.16, "250, 212, 166", 0.22, timeSec, 0.006);
+    } else if (zoneId === "lake") {
+      // Tall misty alpine mountain peaks + drifting mountain fog + evergreen foothill ridge
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.56,
+        [
+          [0, 0.36], [0.09, 0.62], [0.18, 0.44], [0.29, 0.82], [0.39, 0.50],
+          [0.52, 0.74], [0.63, 0.46], [0.76, 0.92], [0.87, 0.58], [0.95, 0.72], [1, 0.52]
+        ],
+        "rgba(36, 60, 88, 0.78)", "rgba(116, 152, 178, 0.28)", false
+      );
+      // Mid-altitude alpine mist separating peaks from pine hills
+      this.drawHorizonFog(ctx, w, baseY - skyH * 0.06, skyH * 0.30, "204, 228, 242", 0.34, timeSec, 0.009);
+
+      // Pine-forested foothill ridge with grounded conifer contour
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.30,
+        [
+          [0, 0.34], [0.12, 0.46], [0.25, 0.36], [0.40, 0.48], [0.56, 0.32],
+          [0.68, 0.52], [0.82, 0.44], [0.93, 0.56], [1, 0.46]
+        ],
+        "rgba(18, 46, 64, 0.88)", "rgba(38, 74, 94, 0.52)", true
+      );
+
+      // Subtle grounded pine canopy silhouettes along the right-hand foothill
+      ctx.fillStyle = "rgba(15, 39, 54, 0.85)";
+      const ridgePts = [0.64, 0.68, 0.72, 0.75, 0.79, 0.83, 0.87, 0.91, 0.95];
+      for (let i = 0; i < ridgePts.length; i++) {
+        const px = ridgePts[i] * w;
+        const treeBase = baseY - skyH * (0.08 + (i % 3) * 0.025);
+        const treeH = (11 + (i % 3) * 4.5) * u;
+        const tw = (4.2 + (i % 2) * 1.4) * u;
+        ctx.beginPath();
+        ctx.moveTo(px - tw, treeBase + 8 * u);
+        ctx.lineTo(px, treeBase - treeH);
+        ctx.lineTo(px + tw, treeBase + 8 * u);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Low lake-surface mist hugging the distant shoreline
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.24, "218, 238, 248", 0.40, timeSec, 0.013);
+    } else if (zoneId === "river") {
+      // Far amber canyon mesas & layered valley ridges
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.52,
+        [
+          [0, 0.50], [0.10, 0.52], [0.15, 0.72], [0.30, 0.72], [0.36, 0.46],
+          [0.48, 0.44], [0.56, 0.66], [0.71, 0.66], [0.78, 0.52], [0.86, 0.78], [0.96, 0.78], [1, 0.62]
+        ],
+        "rgba(92, 52, 56, 0.72)", "rgba(182, 112, 74, 0.26)", false
+      );
+      this.drawHorizonFog(ctx, w, baseY - skyH * 0.04, skyH * 0.28, "255, 198, 132", 0.28, timeSec, 0.007);
+
+      // Closer canyon walls framing left & right bends of the river valley
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.34,
+        [
+          [0, 0.62], [0.12, 0.56], [0.24, 0.34], [0.42, 0.20], [0.58, 0.24],
+          [0.72, 0.44], [0.85, 0.60], [1, 0.68]
+        ],
+        "rgba(66, 36, 26, 0.86)", "rgba(122, 70, 42, 0.48)", true
+      );
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.22, "255, 208, 152", 0.30, timeSec, 0.010);
+    } else if (zoneId === "coast") {
+      // Far coastal mountain headland fading into sunset horizon
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.40,
+        [[0, 0.14], [0.18, 0.20], [0.36, 0.10], [0.54, 0.26], [0.72, 0.48], [0.88, 0.58], [1, 0.52]],
+        "rgba(58, 48, 86, 0.68)", "rgba(162, 98, 110, 0.26)", true
+      );
+      this.drawHorizonFog(ctx, w, baseY - skyH * 0.03, skyH * 0.24, "255, 196, 176", 0.26, timeSec, 0.008);
+
+      // Rocky sea-stack silhouette off the headland
+      const stackX = w * 0.56;
+      ctx.fillStyle = "rgba(38, 46, 72, 0.78)";
+      ctx.beginPath();
+      ctx.moveTo(stackX - 11 * u, baseY + 6);
+      ctx.lineTo(stackX - 6 * u, baseY - 14 * u);
+      ctx.lineTo(stackX + 2 * u, baseY - 17 * u);
+      ctx.lineTo(stackX + 9 * u, baseY - 8 * u);
+      ctx.lineTo(stackX + 13 * u, baseY + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Grounded coastal cliff promontory on the right
+      const cliffTopY = baseY - skyH * 0.24;
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.30,
+        [[0.58, 0.0], [0.66, 0.26], [0.75, 0.62], [0.84, 0.80], [0.94, 0.76], [1, 0.84]],
+        "rgba(32, 42, 66, 0.90)", "rgba(64, 72, 96, 0.62)", false
+      );
+
+      // Grounded striped coastal lighthouse perched solidly on the cliff
+      const lx = w * 0.84;
+      const ly = cliffTopY + 3 * u;
+      const lh = 22 * u;
+
+      if (this.quality !== "off") {
+        // Gentle sweeping golden lighthouse beam
+        const sweep = Math.sin(timeSec * 0.9) * 0.14;
+        const beamGrad = ctx.createLinearGradient(lx, ly - lh, lx - 90 * u, ly - lh - 12 * u);
+        beamGrad.addColorStop(0, "rgba(255, 232, 148, 0.38)");
+        beamGrad.addColorStop(1, "rgba(255, 232, 148, 0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly - lh - 1.5 * u);
+        ctx.lineTo(lx - 96 * u, ly - lh - (18 + sweep * 45) * u);
+        ctx.lineTo(lx - 96 * u, ly - lh + (6 - sweep * 45) * u);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Tapered lighthouse tower
+      ctx.fillStyle = "#f4efe6";
+      ctx.beginPath();
+      ctx.moveTo(lx - 4.4 * u, ly + 2 * u);
+      ctx.lineTo(lx - 2.6 * u, ly - lh);
+      ctx.lineTo(lx + 2.6 * u, ly - lh);
+      ctx.lineTo(lx + 4.4 * u, ly + 2 * u);
+      ctx.closePath();
+      ctx.fill();
+
+      // Coral-red lighthouse bands
+      ctx.fillStyle = "#d9534f";
+      ctx.fillRect(lx - 3.6 * u, ly - lh * 0.36, 7.2 * u, lh * 0.18);
+      ctx.fillRect(lx - 3.0 * u, ly - lh * 0.76, 6.0 * u, lh * 0.18);
+
+      // Lantern room & cap
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(lx - 3.4 * u, ly - lh - 1.2 * u, 6.8 * u, 1.5 * u);
+      ctx.fillStyle = "#ffe082";
+      ctx.fillRect(lx - 2.1 * u, ly - lh - 4.4 * u, 4.2 * u, 3.2 * u);
+      ctx.fillStyle = "#d9534f";
+      ctx.beginPath();
+      ctx.moveTo(lx - 3.0 * u, ly - lh - 4.4 * u);
+      ctx.lineTo(lx, ly - lh - 7.4 * u);
+      ctx.lineTo(lx + 3.0 * u, ly - lh - 4.4 * u);
+      ctx.closePath();
+      ctx.fill();
+
+      // Coastal sea-spray haze along cliff base
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.18, "255, 214, 194", 0.24, timeSec, 0.011);
+    } else if (zoneId === "ocean") {
+      // Open-ocean atmospheric depth: low marine cloud banks, distant misty volcanic island & sea fog
+      const cloudColor = "132, 174, 210";
+      ctx.fillStyle = `rgba(${cloudColor}, 0.14)`;
+      const cloudDefs = [
+        [0.14, 0.32, 0.16, 0.08],
+        [0.44, 0.26, 0.20, 0.07],
+        [0.78, 0.34, 0.18, 0.08]
+      ];
+      for (const [cxr, cyr, rxr, ryr] of cloudDefs) {
+        const drift = this.quality !== "off" ? ((timeSec * 0.004) % 1.2) : 0;
+        const cx = ((cxr + drift) % 1.2 - 0.1) * w;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY - skyH * cyr, w * rxr, skyH * ryr, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Faint far-horizon pelagic volcanic island barely emerging through sea haze
+      this.drawRidgeLayer(
+        ctx, w, baseY, skyH * 0.22,
+        [[0.62, 0.0], [0.68, 0.18], [0.76, 0.52], [0.83, 0.36], [0.90, 0.16], [0.95, 0.0]],
+        "rgba(24, 52, 82, 0.44)", "rgba(68, 112, 146, 0.14)", true
+      );
+
+      // Deep ocean horizon mist blending water and sky
+      this.drawHorizonFog(ctx, w, baseY, skyH * 0.28, "156, 200, 224", 0.30, timeSec, 0.008);
+    }
+    ctx.restore();
+
+    // 2. Foreground stationary pier dock (Home Pier only, drawn in front of background hills)
+    if (zoneId === "pier") {
+      ctx.save();
       const staticWaterY = h * WATERLINE;
       const dockEndX = Math.min(w * 0.18, Math.max(w * 0.155, 58 * u));
       const deckTopY = staticWaterY - 11 * u;
@@ -665,38 +1540,8 @@ class WaterScene {
           ctx.fillRect(p.x - 0.4 * u, p.topY + 4.4 * u, pilingW + 0.8 * u, 1.3 * u);
         }
       }
-    } else if (zoneId === "lake") {
-      ctx.fillStyle = "rgba(18, 44, 62, 0.55)";
-      for (let i = 0; i < 6; i++) {
-        const tx = w * (0.68 + i * 0.055);
-        const ty = shoreY;
-        const th = (18 + (i % 3) * 7) * u;
-        ctx.beginPath();
-        ctx.moveTo(tx - 11 * u, ty);
-        ctx.lineTo(tx, ty - th);
-        ctx.lineTo(tx + 11 * u, ty);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (zoneId === "river") {
-      ctx.fillStyle = "rgba(92, 64, 38, 0.5)";
-      for (let i = 0; i < 4; i++) {
-        const rx = w * (0.72 + i * 0.07);
-        const ry = shoreY + 2 * u;
-        ctx.beginPath();
-        ctx.ellipse(rx, ry, (12 + i * 3) * u, (6 + (i % 2) * 2) * u, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (zoneId === "coast") {
-      const lx = w * 0.84;
-      const ly = shoreY;
-      ctx.fillStyle = "rgba(255, 241, 214, 0.35)";
-      ctx.fillRect(lx - 4 * u, ly - 24 * u, 8 * u, 24 * u);
-      ctx.fillStyle = "#ffd166";
-      ctx.fillRect(lx - 5 * u, ly - 28 * u, 10 * u, 4 * u);
+      ctx.restore();
     }
-
-    ctx.restore();
   }
 
   updateRod(dt) {
@@ -745,7 +1590,7 @@ class WaterScene {
     const waveAmp = useShader ? 1 : 0;
     const waterY = (xr) => h * WATERLINE - (waveAmp ? this.sampleWaveOffset(xr, timeSec) * h : 0);
 
-    this.drawZoneScenery(ctx, w, h, waterY, u, zoneId);
+    this.drawZoneScenery(ctx, w, h, waterY, u, zoneId, timeSec, waveAmp);
     this.updateRod(dt);
 
     const br = this.boatRock;
@@ -764,13 +1609,14 @@ class WaterScene {
       : { id: "boat_pier_skiff" };
     const vecBoat = VECTOR_BOATS[currentBoat.id] || VECTOR_BOATS.jon_boat_1;
     const boatW = vecBoat.w;
-    const offX = boatW * vecBoat.anglerX;
+    const offX = boatW * (vecBoat.anglerX || 0);
+    const offY = vecBoat.anglerY || 0;
     this.boatPos.ox = offX * u;
 
     const rod = this.rod;
     const n = Math.max(-0.6, Math.min(1.1, (ROD.REST - rod.a) / (ROD.REST - ROD.BACK)));
     const lean = -0.2 * n;
-    const hip = { x: -3, y: -4 };
+    const hip = { x: 0, y: -4 };
     const cosL = Math.cos(lean);
     const sinL = Math.sin(lean);
     const pdx = ROD.PX - hip.x;
@@ -794,47 +1640,14 @@ class WaterScene {
     ctx.rotate(tilt);
     ctx.scale(u, u);
 
+    // 1. Back hull / cabin / interior behind the fisher
     vecBoat.draw(ctx, boatW);
 
-    ctx.translate(offX, 0);
-
+    // 2. Centered customizable fisher & rod
     ctx.save();
-    ctx.translate(hip.x, hip.y);
-    ctx.rotate(lean);
-    ctx.translate(-hip.x, -hip.y);
-    ctx.fillStyle = "#b4533a";
-    ctx.fillRect(-9, -20, 12, 16);
-    ctx.fillStyle = "#f0c8a0";
-    ctx.beginPath();
-    ctx.arc(-3, -25.5, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#4ecdc4";
-    ctx.beginPath();
-    ctx.arc(-3, -26.5, 5.6, Math.PI, 0);
-    ctx.fill();
-    ctx.fillRect(-8.6, -27.2, 11.2, 2.2);
-    ctx.restore();
-
-    ctx.strokeStyle = "#8f3f2a";
-    ctx.lineWidth = 3.4;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-1, -17);
-    ctx.lineTo(pivot.x, pivot.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#f6bd60";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(pivot.x, pivot.y);
-    ctx.quadraticCurveTo(ctrl.x, ctrl.y, tipL.x, tipL.y);
-    ctx.stroke();
-    ctx.strokeStyle = "#5b3a1c";
-    ctx.lineWidth = 3.8;
-    ctx.beginPath();
-    ctx.moveTo(pivot.x - dir.x * 4, pivot.y - dir.y * 4);
-    ctx.lineTo(pivot.x + dir.x * 9, pivot.y + dir.y * 9);
-    ctx.stroke();
+    ctx.translate(offX, offY);
+    const angler = (typeof GameState !== "undefined" && GameState && GameState.angler) ? GameState.angler : null;
+    drawAnglerCharacter(ctx, angler, { lean, hip, pivot, tipL, ctrl, dir, showRod: true });
 
     if (this.charge.on && this.quality !== "off") {
       const pulse = 0.6 + 0.4 * Math.sin(timeSec * 14);
@@ -847,11 +1660,18 @@ class WaterScene {
     }
     ctx.restore();
 
+    // 3. Front hull gunwale drawn cleanly in front of the fisher's lower waist
+    if (typeof vecBoat.drawFront === "function") {
+      vecBoat.drawFront(ctx, boatW);
+    }
+    ctx.restore();
+
     const cosT = Math.cos(tilt);
     const sinT = Math.sin(tilt);
     const tipLx = tipL.x + offX;
-    const tipX = boatX + (tipLx * cosT - tipL.y * sinT) * u;
-    const tipY = boatY + (tipLx * sinT + tipL.y * cosT) * u;
+    const tipLy = tipL.y + offY;
+    const tipX = boatX + (tipLx * cosT - tipLy * sinT) * u;
+    const tipY = boatY + (tipLx * sinT + tipLy * cosT) * u;
     this.tip.x = tipX;
     this.tip.y = tipY;
 

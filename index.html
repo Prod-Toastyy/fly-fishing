@@ -466,7 +466,10 @@
 
     <!-- Subtle Floating Status & Cast Timing Dial -->
     <div class="scene-hud-top">
-      <div id="bite-status" class="status-banner">Hold Cast (or Space) to sweep the arc</div>
+      <div class="scene-hud-left">
+        <div id="bite-status" class="status-banner">Hold Cast (or Space) to sweep the arc</div>
+        <button id="btn-open-angler" class="scene-angler-btn" type="button" title="Customize your angler">🎣 Angler</button>
+      </div>
       <div id="active-fish-banner" class="catch-toast hidden" aria-live="polite"></div>
     </div>
 
@@ -625,7 +628,10 @@
           <div>
             <h2 id="company-menu-name">Company</h2>
             <p id="company-menu-stats" class="modal-sub"></p>
-            <button id="btn-edit-company" class="btn btn-ghost" type="button">✏️ Edit name &amp; emblem</button>
+            <div class="company-head-actions">
+              <button id="btn-edit-company" class="btn btn-ghost" type="button">✏️ Edit name &amp; emblem</button>
+              <button id="btn-edit-angler" class="btn btn-ghost" type="button">🎣 Customize Angler</button>
+            </div>
           </div>
         </div>
         <button class="btn btn-icon modal-close" data-close-modal="modal-company" type="button">✕</button>
@@ -651,6 +657,30 @@
           <button id="btn-prestige-reset" class="btn btn-warn" type="button">Prestige for Pearls</button>
           <button id="btn-hard-reset" class="btn btn-danger" type="button">Wipe Save</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Angler Character Customization -->
+  <div id="modal-angler" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="angler-modal-title">
+    <div class="modal-card modal-angler-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="angler-modal-title">Customize Your Angler</h2>
+          <p class="modal-sub">Choose guy or girl and personalize your look on the water</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-angler" type="button">✕</button>
+      </div>
+
+      <div class="angler-editor">
+        <div class="angler-preview-wrap">
+          <canvas id="angler-preview-canvas" class="angler-preview-canvas" width="320" height="220"></canvas>
+          <div class="angler-preview-actions">
+            <button id="btn-angler-random" class="btn btn-ghost" type="button">🎲 Randomize</button>
+            <button id="btn-angler-done" class="btn btn-accent" type="button" data-close-modal="modal-angler">Done</button>
+          </div>
+        </div>
+        <div id="angler-controls" class="angler-controls"></div>
       </div>
     </div>
   </div>
