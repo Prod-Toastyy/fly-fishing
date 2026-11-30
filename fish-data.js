@@ -105,7 +105,12 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
   };
 }
 
-function buildVectorFishSvg(species, { shiny = false, size = 64 } = {}) {
+function buildVectorFishSvg(species, { shiny = false, size = 64, silhouette = false } = {}) {
+  if (typeof buildSpeciesFishSvg === "function") {
+    const custom = buildSpeciesFishSvg(species, { shiny, size, silhouette });
+    if (custom) return custom;
+  }
+
   const body = shiny ? "#ffd166" : (species.bodyColor || "#4ea8de");
   const fin = shiny ? "#fff3b0" : (species.finColor || "#ffd166");
   const accent = shiny ? "#ff9f1c" : (species.accentColor || "#2b5876");
@@ -142,17 +147,17 @@ function buildVectorFishSvg(species, { shiny = false, size = 64 } = {}) {
 
   const filterAttr = shiny ? ` filter="url(#g-${species.id})"` : "";
 
-  return `<svg viewBox="0 0 120 64" width="${size}" height="${Math.round(size * 0.56)}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${glowFilter}<g${filterAttr}><path d="${tailPath}" fill="${fin}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round"/><path d="${dorsalPath}" fill="${fin}" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round"/><path d="${bodyPath}" fill="${body}" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${stripes}<path d="M52 35 Q60 44 68 35" fill="${fin}" stroke="${accent}" stroke-width="1.5"/><circle cx="34" cy="29" r="3.4" fill="#ffffff"/><circle cx="33.3" cy="29" r="1.8" fill="#101820"/></g></svg>`;
+  return `<svg viewBox="0 0 120 68" width="${size}" height="${Math.round((size * 68) / 120)}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${glowFilter}<g${filterAttr}><path d="${tailPath}" fill="${fin}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round"/><path d="${dorsalPath}" fill="${fin}" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round"/><path d="${bodyPath}" fill="${body}" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${stripes}<path d="M52 35 Q60 44 68 35" fill="${fin}" stroke="${accent}" stroke-width="1.5"/><circle cx="34" cy="29" r="3.4" fill="#ffffff"/><circle cx="33.3" cy="29" r="1.8" fill="#101820"/></g></svg>`;
 }
 
 const _vectorFishCanvasCache = {};
 
-function getFishImageSync(species) {
+function getFishImageSync(species, isShiny = false) {
   if (!species) return null;
-  const key = species.id;
+  const key = `${species.id}:${isShiny ? 1 : 0}`;
   if (_vectorFishCanvasCache[key]) return _vectorFishCanvasCache[key];
 
-  const svgStr = buildVectorFishSvg(species, { shiny: false, size: 120 });
+  const svgStr = buildVectorFishSvg(species, { shiny: Boolean(isShiny), size: 160 });
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
   _vectorFishCanvasCache[key] = img;
@@ -161,7 +166,7 @@ function getFishImageSync(species) {
 
 function preloadAllFishImages() {
   for (const sp of FISH_SPECIES) {
-    getFishImageSync(sp);
+    getFishImageSync(sp, false);
   }
 }
 
@@ -169,6 +174,6 @@ function createFishArtElement(species, { shiny = false, size = 64, silhouette = 
   const wrap = document.createElement("div");
   wrap.className = "fish-art-slot" + (shiny && !silhouette ? " is-shiny" : "") + (silhouette ? " is-silhouette" : "");
   const sp = species || FISH_SPECIES[0];
-  wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, size });
+  wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, size, silhouette });
   return wrap;
 }

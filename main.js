@@ -126,7 +126,7 @@ class FlyFishingGame {
     card.style.setProperty("--rarity", rar.color);
     card.classList.toggle("is-shiny", Boolean(rec.isShiny));
 
-    const art = createFishArtElement(species, { shiny: rec.isShiny });
+    const art = createFishArtElement(species, { shiny: rec.isShiny, size: 112 });
     const info = document.createElement("div");
     info.className = "catch-info";
     const rarityEl = document.createElement("div");

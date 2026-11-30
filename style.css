@@ -659,7 +659,7 @@ body::after {
 }
 
 .fish-art-slot {
-  width: 64px;
+  width: 112px;
   height: 64px;
   margin: 0 auto 6px;
   display: flex;
@@ -673,10 +673,12 @@ body::after {
   display: block;
 }
 
-.fish-art-slot.is-silhouette svg,
 .fish-art-slot.is-silhouette {
+  opacity: 0.62;
+}
+
+.fish-art-slot.is-silhouette svg {
   filter: brightness(0);
-  opacity: 0.55;
 }
 
 .fish-name {
@@ -928,6 +930,12 @@ body::after {
   border: 1.5px solid var(--border-strong);
   border-radius: 9px;
   animation: chip-in 0.25s ease both;
+}
+
+.cooler-chip .fish-art-slot {
+  width: 28px;
+  height: 22px;
+  margin: 0;
 }
 
 .cooler-chip.is-shiny {

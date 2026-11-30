@@ -1835,7 +1835,7 @@ class WaterScene {
         ctx.shadowColor = L.isShiny ? "rgba(246,189,96,0.95)" : L.color;
         ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
       }
-      const img = getFishImageSync(L.species);
+      const img = getFishImageSync(L.species, L.isShiny);
       if (img && img.complete && img.naturalWidth > 0) {
         const maxDim = 96 * u;
         const ar = img.naturalWidth / Math.max(1, img.naturalHeight);

@@ -79,7 +79,8 @@ class CollectionBookUI {
 
       const art = createFishArtElement(species, {
         silhouette: !discovered,
-        shiny: discovered && entry.shinyCount > 0
+        shiny: discovered && entry.shinyCount > 0,
+        size: 112
       });
 
       const nameEl = document.createElement("div");
