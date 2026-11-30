@@ -22,9 +22,11 @@ class FlyFishingGame {
     this.lastFrameMs = performance.now();
     this.lastSaveMs = performance.now();
 
+    ToastyyFX.init({ current: "fishing" });
     this.waterScene = new WaterScene(
       document.getElementById("water-canvas"),
-      document.getElementById("scene-overlay")
+      document.getElementById("scene-overlay"),
+      ToastyyFX.getFx()
     );
     this.castDial = new CastDial(
       document.getElementById("cast-dial"),
@@ -32,7 +34,6 @@ class FlyFishingGame {
     );
     this.bookUI = new CollectionBookUI();
 
-    ToastyyFX.init({ current: "fishing" });
     this.bindUI();
     this.initState();
     this.company = new CompanyUI(this);
@@ -52,6 +53,7 @@ class FlyFishingGame {
     this.applyZoneTheme(GameState.currentZone);
     sound.applyVolumes();
     this.syncOptionsInputs();
+    this.castDial.markDirty();
   }
 
   applyZoneTheme(zoneId) {
@@ -124,6 +126,7 @@ class FlyFishingGame {
   }
 
   shakeScene(kind) {
+    if (window.ToastyyFX && ToastyyFX.getFx() === "off") return;
     const stage = document.getElementById("scene-stage");
     if (!stage) return;
     stage.classList.remove("shake-small", "shake-big");
@@ -276,6 +279,19 @@ class FlyFishingGame {
       saveGameToLocal();
     });
 
+    const gfxSel = document.getElementById("opt-graphics");
+    if (gfxSel) {
+      gfxSel.addEventListener("change", (e) => {
+        ToastyyFX.setFx(e.target.value);
+      });
+    }
+
+    window.addEventListener("toastyy-fx-change", (e) => {
+      const mode = e && e.detail && e.detail.mode ? e.detail.mode : ToastyyFX.getFx();
+      this.waterScene.setQuality(mode);
+      if (gfxSel && gfxSel.value !== mode) gfxSel.value = mode;
+    });
+
     document.getElementById("btn-export-save").addEventListener("click", () => {
       const box = document.getElementById("save-io-box");
       box.classList.remove("hidden");
@@ -297,6 +313,7 @@ class FlyFishingGame {
           saveGameToLocal();
           this.applyZoneTheme(GameState.currentZone);
           this.syncOptionsInputs();
+          this.castDial.markDirty();
           this.renderAll();
           this.showToast("Save imported successfully!");
         }
@@ -337,6 +354,7 @@ class FlyFishingGame {
       localStorage.removeItem(SAVE_KEY);
       this.applyZoneTheme(GameState.currentZone);
       this.syncOptionsInputs();
+      this.castDial.markDirty();
       this.renderAll();
       this.company.closeMenu();
       this.company.applyTheme();
@@ -475,6 +493,7 @@ class FlyFishingGame {
     if (item.category !== "baits" && owned) {
       if (item.category === "poles") {
         GameState.equippedPole = item.id;
+        this.castDial.markDirty();
         this.showToast(`Equipped ${item.name}.`);
         this.renderAll();
       }
@@ -496,6 +515,7 @@ class FlyFishingGame {
       }
       if (item.category === "poles") {
         GameState.equippedPole = item.id;
+        this.castDial.markDirty();
       }
       if (item.category === "boats") {
         const newTier = getCurrentBoatTier();
@@ -584,6 +604,8 @@ class FlyFishingGame {
     document.getElementById("opt-music-vol").value = Math.round(GameState.options.musicVol * 100);
     document.getElementById("opt-sfx-vol").value = Math.round(GameState.options.sfxVol * 100);
     document.getElementById("opt-autosell").checked = Boolean(GameState.options.autoSellWhenFull);
+    const gfxSel = document.getElementById("opt-graphics");
+    if (gfxSel && window.ToastyyFX) gfxSel.value = ToastyyFX.getFx();
     this.updateMuteIcon();
   }
 
@@ -788,14 +810,16 @@ class FlyFishingGame {
     this.lastFrameMs = nowMs;
 
     this.stepSimulation(dtSec);
-    this.castDial.update(dtSec, nowMs);
-    const charging = this.castDial.isCharging;
-    this.waterScene.setCharge(
-      charging,
-      charging ? this.castDial.evaluateCurrentBand().color : null,
-      charging ? this.castDial.getCurrentQuality() : 0
-    );
-    this.waterScene.render(nowMs, GameState.currentZone);
+    if (!document.hidden) {
+      this.castDial.update(dtSec, nowMs);
+      const charging = this.castDial.isCharging;
+      this.waterScene.setCharge(
+        charging,
+        charging ? this.castDial.evaluateCurrentBand().color : null,
+        charging ? this.castDial.getCurrentQuality() : 0
+      );
+      this.waterScene.render(nowMs, GameState.currentZone);
+    }
 
     if (nowMs - this.lastSaveMs > 10000) {
       this.lastSaveMs = nowMs;

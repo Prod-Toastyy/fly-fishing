@@ -93,9 +93,34 @@
   const FX = { canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null,
                stars: [], meteors: [], clouds: [], nextMeteor: 2, w: 0, h: 0, dpr: 1 };
 
+  function isMobileDevice() {
+    const ua = navigator.userAgent || "";
+    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua)) return true;
+    if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return true;
+    const mq = (q) => Boolean(window.matchMedia && window.matchMedia(q).matches);
+    if (mq("(pointer: coarse)")) return true;
+    const hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+    const minW = Math.min(window.innerWidth || 9999, window.screen ? (window.screen.width || 9999) : 9999);
+    if (hasTouch && minW <= 1024) return true;
+    if (mq("(max-width: 768px) and (hover: none)") || (window.innerWidth > 0 && window.innerWidth <= 640)) return true;
+    return false;
+  }
+
+  function syncDomFx() {
+    document.documentElement.dataset.fx = FX.mode;
+    if (document.body) document.body.dataset.fx = FX.mode;
+  }
+
   function resizeFx() {
     if (!FX.canvas) return;
-    FX.dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    if (FX.mode === "off") {
+      FX.w = 0; FX.h = 0;
+      if (FX.canvas.width !== 0) FX.canvas.width = 0;
+      if (FX.canvas.height !== 0) FX.canvas.height = 0;
+      FX.stars = []; FX.clouds = []; FX.meteors = [];
+      return;
+    }
+    FX.dpr = FX.mode === "low" ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
     FX.w = window.innerWidth; FX.h = window.innerHeight;
     FX.canvas.width = Math.floor(FX.w * FX.dpr);
     FX.canvas.height = Math.floor(FX.h * FX.dpr);
@@ -114,6 +139,10 @@
   }
 
   function frame(ts) {
+    if (FX.mode === "off" || document.hidden) {
+      FX.raf = 0;
+      return;
+    }
     FX.raf = requestAnimationFrame(frame);
     const step = FX.mode === "low" ? 50 : 33;
     if (ts - FX.last < step) return;
@@ -189,15 +218,32 @@
   function startFx() {
     if (FX.raf) cancelAnimationFrame(FX.raf);
     FX.raf = 0;
+    syncDomFx();
     if (!FX.canvas) return;
     const visible = FX.mode !== "off";
     FX.canvas.style.display = visible ? "block" : "none";
     const crt = document.querySelector(".toastyy-crt");
-    if (crt) crt.style.display = visible && FX.names.includes("crt") ? "block" : "none";
-    if (!visible) return;
-    seedFx();
+    if (crt) crt.style.display = FX.mode === "full" && FX.names.includes("crt") ? "block" : "none";
+    if (!visible) {
+      if (FX.ctx && FX.canvas.width && FX.canvas.height) {
+        FX.ctx.clearRect(0, 0, FX.canvas.width, FX.canvas.height);
+      }
+      FX.canvas.width = 0;
+      FX.canvas.height = 0;
+      FX.w = 0;
+      FX.h = 0;
+      FX.stars = [];
+      FX.clouds = [];
+      FX.meteors = [];
+      return;
+    }
+    if (!FX.canvas.width || !FX.canvas.height || FX.w !== window.innerWidth || FX.h !== window.innerHeight) {
+      resizeFx();
+    } else {
+      seedFx();
+    }
     FX.last = 0;
-    FX.raf = requestAnimationFrame(frame);
+    if (!document.hidden) FX.raf = requestAnimationFrame(frame);
   }
 
   /* ---------- nav bar ---------- */
@@ -220,6 +266,7 @@
   /* ---------- public API ---------- */
   const API = {
     THEMES,
+    isMobile: isMobileDevice,
     getTheme() {
       const v = readValue(COOKIE_THEME);
       return THEMES.some((t) => t.id === v) ? v : DEFAULT_THEME;
@@ -234,15 +281,21 @@
       FX.names = t.fx || [];
       startFx();
     },
+    getDefaultFx() {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
+      return isMobileDevice() ? "off" : "full";
+    },
     getFx() {
       const v = readValue(COOKIE_FX);
       if (v === "off" || v === "low" || v === "full") return v;
-      return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "full";
+      return API.getDefaultFx();
     },
     setFx(mode) {
-      FX.mode = mode;
-      writeValue(COOKIE_FX, mode);
+      const next = (mode === "off" || mode === "low" || mode === "full") ? mode : API.getDefaultFx();
+      FX.mode = next;
+      writeValue(COOKIE_FX, next);
       startFx();
+      window.dispatchEvent(new CustomEvent("toastyy-fx-change", { detail: { mode: next } }));
     },
     init(opts) {
       opts = opts || {};
@@ -262,13 +315,15 @@
       document.body.appendChild(crt);
 
       FX.mode = API.getFx();
+      syncDomFx();
       let rz = 0;
       window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
         else if (FX.mode !== "off" && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
       });
-      resizeFx();
+      if (FX.mode !== "off") resizeFx();
+      else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
       mountBar(opts.current || "");
       API.setTheme(API.getTheme(), { persist: false });
     }

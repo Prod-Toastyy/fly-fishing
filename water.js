@@ -223,7 +223,7 @@ function clamp01(x) { return Math.max(0, Math.min(1, x)); }
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 
 class WaterScene {
-  constructor(glCanvas, overlayCanvas) {
+  constructor(glCanvas, overlayCanvas, quality = "full") {
     this.glCanvas = glCanvas;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas.getContext("2d");
@@ -231,6 +231,11 @@ class WaterScene {
     this.program = null;
     this.uniforms = {};
     this.useWebGL = false;
+    this.quality = (quality === "off" || quality === "low" || quality === "full") ? quality : "full";
+    this.lastRenderMs = 0;
+    this.forceRedraw = true;
+    this._lastZoneId = null;
+    this._bgCache = null;
 
     this.dpr = 1;
     this.unit = 1;
@@ -254,9 +259,35 @@ class WaterScene {
     this.texts = [];
     this.lastNow = 0;
 
-    this.initWebGL();
+    if (this.quality !== "off") {
+      this.initWebGL();
+    }
+    this.applyCanvasVisibility();
     this.resize();
     window.addEventListener("resize", () => this.resize());
+  }
+
+  applyCanvasVisibility() {
+    const showGl = this.quality !== "off" && this.useWebGL && Boolean(this.gl);
+    this.glCanvas.style.display = showGl ? "block" : "none";
+  }
+
+  setQuality(mode) {
+    const next = (mode === "off" || mode === "low" || mode === "full") ? mode : "full";
+    if (this.quality === next) return;
+    this.quality = next;
+    this.lastRenderMs = 0;
+    this.forceRedraw = true;
+    if (next === "off") {
+      this.particles.length = 0;
+      this.splashes.length = 0;
+      this.glCanvas.width = 1;
+      this.glCanvas.height = 1;
+    } else if (!this.useWebGL) {
+      this.initWebGL();
+    }
+    this.applyCanvasVisibility();
+    this.resize();
   }
 
   initWebGL() {
@@ -303,19 +334,26 @@ class WaterScene {
 
   resize() {
     const rect = this.glCanvas.parentElement.getBoundingClientRect();
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.quality === "off" ? 1 : (this.quality === "low" ? 1.25 : 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const w = Math.max(1, Math.floor(rect.width * this.dpr));
     const h = Math.max(1, Math.floor(rect.height * this.dpr));
 
-    this.glCanvas.width = w;
-    this.glCanvas.height = h;
     this.overlayCanvas.width = w;
     this.overlayCanvas.height = h;
     this.unit = Math.max(0.95, Math.min(1.9, rect.height / 190)) * this.dpr;
+    this._bgCache = null;
+    this.forceRedraw = true;
 
-    if (this.useWebGL && this.gl) {
+    if (this.quality !== "off" && this.useWebGL && this.gl) {
+      this.glCanvas.width = w;
+      this.glCanvas.height = h;
       this.gl.viewport(0, 0, w, h);
+    } else {
+      this.glCanvas.width = 1;
+      this.glCanvas.height = 1;
     }
+    this.applyCanvasVisibility();
   }
 
   sampleWaveOffset(xNorm, timeSec) {
@@ -390,16 +428,20 @@ class WaterScene {
   }
 
   ringSplash(x, y, power, color) {
+    if (this.quality === "off") return;
     const u = this.unit;
     const maxR = (20 + 34 * power) * u;
     this.splashes.push({ x, y, r: 3 * u, maxR, alpha: 0.95, color, delay: 0 });
+    if (this.quality === "low") return;
     this.splashes.push({ x, y, r: 2 * u, maxR: maxR * 0.7, alpha: 0.8, color: "#ffffff", delay: 0.07 });
     this.splashes.push({ x, y, r: 2 * u, maxR: maxR * 0.45, alpha: 0.7, color: "#ffffff", delay: 0.15 });
   }
 
   dropletBurst(x, y, power, color, count) {
+    if (this.quality === "off") return;
+    const actualCount = this.quality === "low" ? Math.max(2, Math.round(count * 0.45)) : count;
     const u = this.unit;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < actualCount; i++) {
       const ang = -Math.PI * (0.12 + Math.random() * 0.76);
       const spd = (70 + Math.random() * 170) * (0.55 + 0.7 * power) * u;
       this.particles.push({
@@ -435,15 +477,34 @@ class WaterScene {
   }
 
   render(nowMs, zoneId = "pier") {
+    const activeAnim = Boolean(
+      this.charge.on || this.pendingLaunch || this.flight || this.retract ||
+      this.leap || this.bobberState.biting || this.rod.mode !== "idle" ||
+      this.texts.length > 0 || Math.abs(this.boatRock.a) > 0.002 ||
+      Math.abs(this.boatRock.v) > 0.002 || Math.abs(this.rod.v) > 0.01 ||
+      Math.abs(this.rod.a - ROD.REST) > 0.01
+    );
+    const minInterval = this.quality === "off"
+      ? (activeAnim ? 33 : 100)
+      : (this.quality === "low" ? 33 : 0);
+    const zoneChanged = this._lastZoneId !== zoneId;
+    if (!this.forceRedraw && !zoneChanged && minInterval > 0 && this.lastRenderMs && (nowMs - this.lastRenderMs) < minInterval) {
+      return;
+    }
+    this.forceRedraw = false;
+    this._lastZoneId = zoneId;
+    this.lastRenderMs = nowMs;
+
     const timeSec = nowMs * 0.001;
-    const dt = this.lastNow ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastNow) / 1000)) : 0.016;
+    const dt = this.lastNow ? Math.min(0.04, Math.max(0.001, (nowMs - this.lastNow) / 1000)) : 0.016;
     this.lastNow = nowMs;
 
-    const w = this.glCanvas.width;
-    const h = this.glCanvas.height;
+    const w = this.overlayCanvas.width;
+    const h = this.overlayCanvas.height;
     const pal = ZONE_PALETTES[zoneId] || ZONE_PALETTES.pier;
+    const useShader = this.quality !== "off" && this.useWebGL && Boolean(this.gl);
 
-    if (this.useWebGL && this.gl) {
+    if (useShader) {
       const gl = this.gl;
       gl.useProgram(this.program);
       gl.uniform1f(this.uniforms.time, timeSec);
@@ -452,31 +513,30 @@ class WaterScene {
       gl.uniform3fv(this.uniforms.deepColor, pal.deep);
       gl.uniform3fv(this.uniforms.foamColor, pal.foam);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    } else {
-      this.renderCanvasFallback(w, h, timeSec, pal);
     }
 
-    this.renderForeground(w, h, timeSec, dt, zoneId);
+    this.renderForeground(w, h, timeSec, dt, zoneId, useShader, pal);
   }
 
-  renderCanvasFallback(w, h, timeSec, pal) {
-    const ctx = this.glCanvas.getContext("2d");
-    if (!ctx) return;
+  render2DWaterBackdrop(ctx, w, h, pal, zoneId) {
+    const waterTopY = Math.round(h * WATERLINE);
+    if (!this._bgCache || this._bgCache.w !== w || this._bgCache.h !== h || this._bgCache.zoneId !== zoneId) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, waterTopY);
+      skyGrad.addColorStop(0, "#23395d");
+      skyGrad.addColorStop(1, "#f4a261");
 
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, h * WATERLINE);
-    skyGrad.addColorStop(0, "#23395d");
-    skyGrad.addColorStop(1, "#f4a261");
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    const waveOffsetPx = this.sampleWaveOffset(0.5, timeSec) * h;
-    const waterTopY = h * WATERLINE - waveOffsetPx;
-
-    const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
-    waterGrad.addColorStop(0, `rgb(${Math.round(pal.top[0] * 255)}, ${Math.round(pal.top[1] * 255)}, ${Math.round(pal.top[2] * 255)})`);
-    waterGrad.addColorStop(1, `rgb(${Math.round(pal.deep[0] * 255)}, ${Math.round(pal.deep[1] * 255)}, ${Math.round(pal.deep[2] * 255)})`);
-    ctx.fillStyle = waterGrad;
+      const waterGrad = ctx.createLinearGradient(0, waterTopY, 0, h);
+      waterGrad.addColorStop(0, `rgb(${Math.round(pal.top[0] * 255)}, ${Math.round(pal.top[1] * 255)}, ${Math.round(pal.top[2] * 255)})`);
+      waterGrad.addColorStop(1, `rgb(${Math.round(pal.deep[0] * 255)}, ${Math.round(pal.deep[1] * 255)}, ${Math.round(pal.deep[2] * 255)})`);
+      const foam = `rgba(${Math.round(pal.foam[0] * 255)}, ${Math.round(pal.foam[1] * 255)}, ${Math.round(pal.foam[2] * 255)}, 0.45)`;
+      this._bgCache = { w, h, zoneId, skyGrad, waterGrad, foam };
+    }
+    ctx.fillStyle = this._bgCache.skyGrad;
+    ctx.fillRect(0, 0, w, waterTopY);
+    ctx.fillStyle = this._bgCache.waterGrad;
     ctx.fillRect(0, waterTopY, w, h - waterTopY);
+    ctx.fillStyle = this._bgCache.foam;
+    ctx.fillRect(0, waterTopY, w, Math.max(1, Math.round(2 * this.dpr)));
   }
 
   drawZoneScenery(ctx, w, h, waterY, u, zoneId) {
@@ -596,11 +656,16 @@ class WaterScene {
     }
   }
 
-  renderForeground(w, h, timeSec, dt, zoneId = "pier") {
+  renderForeground(w, h, timeSec, dt, zoneId = "pier", useShader = true, pal = ZONE_PALETTES.pier) {
     const ctx = this.overlayCtx;
-    ctx.clearRect(0, 0, w, h);
+    if (useShader) {
+      ctx.clearRect(0, 0, w, h);
+    } else {
+      this.render2DWaterBackdrop(ctx, w, h, pal, zoneId);
+    }
     const u = this.unit;
-    const waterY = (xr) => h * WATERLINE - this.sampleWaveOffset(xr, timeSec) * h;
+    const waveAmp = useShader ? 1 : 0;
+    const waterY = (xr) => h * WATERLINE - (waveAmp ? this.sampleWaveOffset(xr, timeSec) * h : 0);
 
     this.drawZoneScenery(ctx, w, h, waterY, u, zoneId);
     this.updateRod(dt);
@@ -610,7 +675,7 @@ class WaterScene {
     br.a += br.v * dt;
 
     const boatXRatio = 0.24;
-    const tilt = Math.cos(boatXRatio * 16.0 + timeSec * 2.1) * 0.045 + br.a * 0.12;
+    const tilt = (waveAmp ? Math.cos(boatXRatio * 16.0 + timeSec * 2.1) * 0.045 : 0) + br.a * 0.12;
     const boatX = w * boatXRatio;
     const boatY = waterY(boatXRatio) - h * 0.03;
     this.boatPos.x = boatX;
@@ -693,7 +758,7 @@ class WaterScene {
     ctx.lineTo(pivot.x + dir.x * 9, pivot.y + dir.y * 9);
     ctx.stroke();
 
-    if (this.charge.on) {
+    if (this.charge.on && this.quality !== "off") {
       const pulse = 0.6 + 0.4 * Math.sin(timeSec * 14);
       ctx.fillStyle = this.charge.color;
       ctx.globalAlpha = 0.35 + 0.45 * pulse;
@@ -798,7 +863,7 @@ class WaterScene {
       drawBobber(x, y, false);
 
       const perfect = f.band && f.band.id === "green";
-      if (Math.random() < 0.7) {
+      if (this.quality === "full" && Math.random() < 0.7) {
         this.particles.push({
           x, y, vx: -20 * u, vy: -10 * u, g: 0,
           life: 0.28, max: 0.28, r: (perfect ? 2.2 : 1.4) * u,
@@ -868,8 +933,10 @@ class WaterScene {
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.scale(sc, sc);
-      ctx.shadowColor = L.isShiny ? "rgba(246,189,96,0.95)" : L.color;
-      ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
+      if (this.quality === "full") {
+        ctx.shadowColor = L.isShiny ? "rgba(246,189,96,0.95)" : L.color;
+        ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
+      }
       const img = getFishImageSync(L.species);
       if (img && img.complete && img.naturalWidth > 0) {
         const maxDim = 96 * u;
@@ -880,7 +947,7 @@ class WaterScene {
       }
       ctx.restore();
 
-      if (L.isShiny || Math.random() < 0.35) {
+      if (this.quality === "full" ? (L.isShiny || Math.random() < 0.35) : (this.quality === "low" && L.isShiny)) {
         this.particles.push({
           x, y, vx: (Math.random() - 0.5) * 30 * u, vy: (Math.random() - 0.5) * 30 * u, g: 0,
           life: 0.45, max: 0.45, r: (L.isShiny ? 2.4 : 1.5) * u,

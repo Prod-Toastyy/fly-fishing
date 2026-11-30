@@ -106,6 +106,7 @@ class CompanyUI {
 
     this.renderThemeGrid();
     this.applyTheme();
+    window.addEventListener("toastyy-fx-change", () => this.renderThemeGrid());
     this.updateHud();
     this.account.init();
     this.ensureSetup();
@@ -253,10 +254,10 @@ class CompanyUI {
       fx.innerHTML = "";
       const label = document.createElement("span");
       label.className = "fx-label";
-      label.textContent = "Background effects";
+      label.textContent = "Graphics & effects";
       fx.appendChild(label);
       const cur = ToastyyFX.getFx();
-      for (const [id, text] of [["full", "Full"], ["low", "Light"], ["off", "Off"]]) {
+      for (const [id, text] of [["full", "High"], ["low", "Low"], ["off", "Off"]]) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn ee-btn " + (cur === id ? "btn-accent" : "btn-ghost");

@@ -574,6 +574,14 @@
           <span>Auto-Sell When Cooler Full</span>
           <input id="opt-autosell" type="checkbox" />
         </label>
+        <label class="option-row">
+          <span>Graphics &amp; Visual Effects</span>
+          <select id="opt-graphics" class="option-select">
+            <option value="full">High (Full Effects)</option>
+            <option value="low">Low (Light Effects)</option>
+            <option value="off">Off (Performance)</option>
+          </select>
+        </label>
       </div>
 
       <div class="option-actions">
@@ -846,15 +854,22 @@
         if (listBtn) listBtn.setAttribute("aria-expanded", "false");
       }
 
+      function isFxOff() {
+        if (window.ToastyyFX && typeof window.ToastyyFX.getFx === "function") {
+          return window.ToastyyFX.getFx() === "off";
+        }
+        return document.documentElement.dataset.fx === "off";
+      }
+
       function setModeUi(mode) {
         const isBeats = mode === "beats";
         topBar.classList.toggle("is-visible", isBeats);
         if (!isBeats) closeAllDropdowns();
         if (modeAmbientBtn) modeAmbientBtn.classList.toggle("is-active", !isBeats);
         if (modeBeatsBtn) modeBeatsBtn.classList.toggle("is-active", isBeats);
+        syncMarqueeTimer();
+        syncEqLoop();
       }
-
-      setModeUi("ambient");
 
       if (modeAmbientBtn) {
         modeAmbientBtn.addEventListener("click", () => {
@@ -1023,6 +1038,46 @@
       let scrollOffset = 0;
       let pauseTicks = 8;
       let shouldScroll = false;
+      let marqueeTimer = 0;
+
+      function stopMarqueeTimer() {
+        if (marqueeTimer) {
+          clearInterval(marqueeTimer);
+          marqueeTimer = 0;
+        }
+      }
+
+      function syncMarqueeTimer() {
+        const active = topBar.classList.contains("is-visible") && shouldScroll && !document.hidden && !isFxOff();
+        if (!active) {
+          stopMarqueeTimer();
+          if (nowPlaying) nowPlaying.style.transform = "translate3d(0px, 0, 0)";
+          return;
+        }
+        if (marqueeTimer) return;
+        marqueeTimer = setInterval(() => {
+          if (!shouldScroll || !nowPlaying || !nowPlayingBox || document.hidden || isFxOff()) {
+            stopMarqueeTimer();
+            return;
+          }
+          if (pauseTicks > 0) {
+            pauseTicks--;
+            return;
+          }
+          const maxTravel = nowPlaying.scrollWidth - nowPlayingBox.clientWidth;
+          if (maxTravel <= 0) {
+            shouldScroll = false;
+            stopMarqueeTimer();
+            return;
+          }
+          scrollOffset += 4;
+          if (scrollOffset >= maxTravel + 14) {
+            scrollOffset = 0;
+            pauseTicks = 10;
+          }
+          nowPlaying.style.transform = `translate3d(${-scrollOffset}px, 0, 0)`;
+        }, 125);
+      }
 
       function updateMarquee() {
         if (!nowPlaying || !nowPlayingBox) return;
@@ -1030,26 +1085,8 @@
         scrollOffset = 0;
         pauseTicks = 8;
         shouldScroll = nowPlaying.scrollWidth > nowPlayingBox.clientWidth + 1;
+        syncMarqueeTimer();
       }
-
-      setInterval(() => {
-        if (!shouldScroll || !nowPlaying || !nowPlayingBox) return;
-        if (pauseTicks > 0) {
-          pauseTicks--;
-          return;
-        }
-        const maxTravel = nowPlaying.scrollWidth - nowPlayingBox.clientWidth;
-        if (maxTravel <= 0) {
-          shouldScroll = false;
-          return;
-        }
-        scrollOffset += 4;
-        if (scrollOffset >= maxTravel + 14) {
-          scrollOffset = 0;
-          pauseTicks = 10;
-        }
-        nowPlaying.style.transform = `translate3d(${-scrollOffset}px, 0, 0)`;
-      }, 125);
 
       window.addEventListener("resize", updateMarquee);
 
@@ -1135,10 +1172,12 @@
         pauseGameAmbientIfAny();
         setModeUi("beats");
         if (playBtn) playBtn.textContent = "Pause";
+        syncEqLoop();
       });
 
       audio.addEventListener("pause", () => {
         if (playBtn) playBtn.textContent = "Play";
+        syncEqLoop();
       });
 
       if (prevBtn) prevBtn.addEventListener("click", () => selectTrack(current - 1, !audio.paused));
@@ -1159,52 +1198,88 @@
 
       audio.addEventListener("ended", () => selectTrack(current + 1, true));
 
-      if (eqCanvas) {
-        const eqCtx = eqCanvas.getContext("2d");
-        const barCount = 12;
-        const heights = new Array(barCount).fill(0.12);
-        let lastEq = 0;
+      let eqRaf = 0;
+      const eqCtx = eqCanvas ? eqCanvas.getContext("2d") : null;
+      const eqBarCount = 12;
+      const eqHeights = new Array(eqBarCount).fill(0.12);
+      let lastEq = 0;
 
-        function renderEq(now) {
-          requestAnimationFrame(renderEq);
-          if (now - lastEq < 1000 / 8) return;
-          lastEq = now;
-
-          const playing = !audio.paused && audio.volume > 0.001 && !audio.muted;
-          const w = eqCanvas.width;
-          const h = eqCanvas.height;
-          eqCtx.clearRect(0, 0, w, h);
-
-          const hasFreq = playing && meter.analyser && meter.freqData &&
-            meter.actx && meter.actx.state === "running";
-          if (hasFreq) meter.analyser.getByteFrequencyData(meter.freqData);
-
-          const accentColor = topBar.style.getPropertyValue("--deck-accent").trim() || "#38bdf8";
-          const fgColor = topBar.style.getPropertyValue("--deck-fg").trim() || "#e8f4f8";
-
-          for (let i = 0; i < barCount; i++) {
-            let target = 0.12;
-            if (playing) {
-              if (hasFreq) {
-                const start = Math.floor((i / barCount) * meter.freqData.length * 0.65);
-                const end = Math.max(start + 1, Math.floor(((i + 1) / barCount) * meter.freqData.length * 0.65));
-                let sum = 0;
-                for (let b = start; b < end; b++) sum += meter.freqData[b];
-                target = Math.max(0.16, Math.min(1, (sum / (end - start) / 255) * 1.2));
-              } else {
-                target = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(now * 0.009 + i * 0.55));
-              }
-            }
-            heights[i] = heights[i] * 0.35 + target * 0.65;
-            const bh = Math.max(2, Math.round(heights[i] * (h - 3)));
-            const barW = Math.max(2, (w - 2 * (barCount - 1)) / barCount);
-            const x = Math.round(i * (barW + 2));
-            eqCtx.fillStyle = heights[i] > 0.72 ? fgColor : accentColor;
-            eqCtx.fillRect(x, h - bh - 1, Math.round(barW), bh);
-          }
+      function drawStaticEq() {
+        if (!eqCanvas || !eqCtx) return;
+        const w = eqCanvas.width;
+        const h = eqCanvas.height;
+        eqCtx.clearRect(0, 0, w, h);
+        const accentColor = topBar.style.getPropertyValue("--deck-accent").trim() || "#38bdf8";
+        const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
+        eqCtx.fillStyle = accentColor;
+        for (let i = 0; i < eqBarCount; i++) {
+          eqHeights[i] = 0.12;
+          const x = Math.round(i * (barW + 2));
+          eqCtx.fillRect(x, h - 3, Math.round(barW), 2);
         }
-        requestAnimationFrame(renderEq);
       }
+
+      function renderEq(now) {
+        if (!topBar.classList.contains("is-visible") || audio.paused || document.hidden || isFxOff()) {
+          eqRaf = 0;
+          drawStaticEq();
+          return;
+        }
+        eqRaf = requestAnimationFrame(renderEq);
+        if (now - lastEq < 1000 / 8) return;
+        lastEq = now;
+
+        const playing = !audio.paused && audio.volume > 0.001 && !audio.muted;
+        const w = eqCanvas.width;
+        const h = eqCanvas.height;
+        eqCtx.clearRect(0, 0, w, h);
+
+        const hasFreq = playing && meter.analyser && meter.freqData &&
+          meter.actx && meter.actx.state === "running";
+        if (hasFreq) meter.analyser.getByteFrequencyData(meter.freqData);
+
+        const accentColor = topBar.style.getPropertyValue("--deck-accent").trim() || "#38bdf8";
+        const fgColor = topBar.style.getPropertyValue("--deck-fg").trim() || "#e8f4f8";
+
+        for (let i = 0; i < eqBarCount; i++) {
+          let target = 0.12;
+          if (playing) {
+            if (hasFreq) {
+              const start = Math.floor((i / eqBarCount) * meter.freqData.length * 0.65);
+              const end = Math.max(start + 1, Math.floor(((i + 1) / eqBarCount) * meter.freqData.length * 0.65));
+              let sum = 0;
+              for (let b = start; b < end; b++) sum += meter.freqData[b];
+              target = Math.max(0.16, Math.min(1, (sum / (end - start) / 255) * 1.2));
+            } else {
+              target = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(now * 0.009 + i * 0.55));
+            }
+          }
+          eqHeights[i] = eqHeights[i] * 0.35 + target * 0.65;
+          const bh = Math.max(2, Math.round(eqHeights[i] * (h - 3)));
+          const barW = Math.max(2, (w - 2 * (eqBarCount - 1)) / eqBarCount);
+          const x = Math.round(i * (barW + 2));
+          eqCtx.fillStyle = eqHeights[i] > 0.72 ? fgColor : accentColor;
+          eqCtx.fillRect(x, h - bh - 1, Math.round(barW), bh);
+        }
+      }
+
+      function syncEqLoop() {
+        if (!eqCanvas || !eqCtx) return;
+        const shouldRun = topBar.classList.contains("is-visible") && !audio.paused && !document.hidden && !isFxOff();
+        if (!shouldRun) {
+          if (eqRaf) { cancelAnimationFrame(eqRaf); eqRaf = 0; }
+          drawStaticEq();
+          return;
+        }
+        if (!eqRaf) {
+          lastEq = 0;
+          eqRaf = requestAnimationFrame(renderEq);
+        }
+      }
+
+      window.addEventListener("toastyy-fx-change", () => { syncMarqueeTimer(); syncEqLoop(); });
+      document.addEventListener("visibilitychange", () => { syncMarqueeTimer(); syncEqLoop(); });
+      setModeUi("ambient");
 
       selectTrack(0, false);
     })();

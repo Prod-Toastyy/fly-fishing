@@ -989,3 +989,60 @@ body { background: transparent !important; }
 .pill { padding: 2px 8px; }
 .btn { padding: 6px 10px; }
 .company-name { max-width: 150px; }
+
+.option-select {
+  background: var(--bg-page);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* ---------- Low / Off Graphics & Effect Culling ---------- */
+html[data-fx="low"] body::after,
+html[data-fx="off"] body::after {
+  display: none;
+}
+
+html[data-fx="low"] .hud-bar,
+html[data-fx="low"] .status-banner,
+html[data-fx="low"] .cast-dock,
+html[data-fx="low"] .modal-backdrop,
+html[data-fx="low"] .catch-card,
+html[data-fx="low"] .row-panel,
+html[data-fx="off"] .hud-bar,
+html[data-fx="off"] .status-banner,
+html[data-fx="off"] .cast-dock,
+html[data-fx="off"] .modal-backdrop,
+html[data-fx="off"] .catch-card,
+html[data-fx="off"] .row-panel {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-fx="low"] .toastyy-crt,
+html[data-fx="off"] .toastyy-crt {
+  display: none !important;
+  animation: none !important;
+}
+
+html[data-fx="off"] .btn-reel,
+html[data-fx="off"] .cooler-chip,
+html[data-fx="off"] .catch-card.pop,
+html[data-fx="off"] .scene-stage.shake-small,
+html[data-fx="off"] .scene-stage.shake-big {
+  animation: none !important;
+}
+
+html[data-fx="off"] .row-panel,
+html[data-fx="off"] .cast-dock,
+html[data-fx="off"] .catch-card,
+html[data-fx="off"] .toast,
+html[data-fx="off"] .modal-card,
+html[data-fx="off"] .cooler-chip.is-shiny,
+html[data-fx="off"] .module-card:hover {
+  box-shadow: none;
+}

@@ -18,6 +18,12 @@ class CastDial {
     this.sweepDir = 1;
     this.lastResult = null;
     this.lastResultTime = 0;
+    this._dirty = true;
+    this._hadResult = false;
+  }
+
+  markDirty() {
+    this._dirty = true;
   }
 
 getGreenHalfWidthDeg() {
@@ -40,6 +46,7 @@ getGreenHalfWidthDeg() {
     this.isCharging = true;
     this.sweepPhase = 0;
     this.sweepDir = 1;
+    this._dirty = true;
   }
 
   releaseCharge() {
@@ -50,6 +57,7 @@ getGreenHalfWidthDeg() {
     this.lastResult = band;
     this.lastQuality = quality;
     this.lastResultTime = performance.now();
+    this._dirty = true;
     if (typeof this.onCastRelease === "function") {
       this.onCastRelease(band, quality);
     }
@@ -64,6 +72,7 @@ getGreenHalfWidthDeg() {
 
   cancelCharge() {
     this.isCharging = false;
+    this._dirty = true;
   }
 
   /**
@@ -95,7 +104,12 @@ getGreenHalfWidthDeg() {
       }
     }
 
-    this.draw(nowMs);
+    const showResult = Boolean(this.lastResult && nowMs - this.lastResultTime < 900);
+    if (this.isCharging || showResult || this._hadResult || this._dirty) {
+      this._hadResult = showResult;
+      this._dirty = false;
+      this.draw(nowMs);
+    }
   }
 
   draw(nowMs) {
