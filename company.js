@@ -168,7 +168,11 @@ class CompanyUI {
     if (nameEl) nameEl.textContent = co.name || "Name your company";
     const badge = this.$("company-emblem");
     if (badge) renderEmblemToCanvas(badge, co.emblem ? sanitizeEmblem(co.emblem) : defaultEmblem());
-    document.title = co.name ? `${co.name} — Fly Fishing` : "Fly Fishing — Cozy Idle & Cast";
+    if (this.game && typeof this.game.updateTabTitle === "function") {
+      this.game.updateTabTitle(true);
+    } else {
+      document.title = co.name ? `${co.name} — Fly Fishing` : "Fly Fishing — Cozy Idle & Cast";
+    }
   }
 
   /* ---------- setup / edit modal ---------- */

@@ -21,6 +21,11 @@ class FlyFishingGame {
     this.shopTab = "poles";
     this.lastFrameMs = performance.now();
     this.lastSaveMs = performance.now();
+    this._tabTitleCooldownMs = 750;
+    this._lastTitleUpdateMs = 0;
+    this._lastTitleCash = null;
+    this._lastTitleCompany = null;
+    this._lastTabTitle = "";
 
     ToastyyFX.init({ current: "fishing" });
     this.waterScene = new WaterScene(
@@ -667,6 +672,36 @@ class FlyFishingGame {
     }
   }
 
+  formatTabCash(amount) {
+    const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+    return `$${safe.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
+  }
+
+  updateTabTitle(force = false, nowMs = performance.now()) {
+    if (!force && this._lastTabTitle && nowMs - this._lastTitleUpdateMs < this._tabTitleCooldownMs) {
+      return;
+    }
+    const cashVal = Number.isFinite(GameState.cash) ? Math.max(0, Math.round(GameState.cash * 100) / 100) : 0;
+    const coName = GameState.company && typeof GameState.company.name === "string"
+      ? GameState.company.name.trim()
+      : "";
+    this._lastTitleUpdateMs = nowMs;
+    if (!force && cashVal === this._lastTitleCash && coName === this._lastTitleCompany) {
+      return;
+    }
+    this._lastTitleCash = cashVal;
+    this._lastTitleCompany = coName;
+    const baseTitle = coName ? `${coName} — Fly Fishing` : "Fly Fishing — Cozy Idle & Cast";
+    const nextTitle = `(${this.formatTabCash(cashVal)}) ${baseTitle}`;
+    if (nextTitle !== this._lastTabTitle) {
+      this._lastTabTitle = nextTitle;
+      document.title = nextTitle;
+    }
+  }
+
   renderHud() {
     const cap = getCoolerCapacity();
     document.getElementById("hud-cash").textContent = `$${GameState.cash.toFixed(2)}`;
@@ -676,6 +711,7 @@ class FlyFishingGame {
     document.getElementById("hud-pearls").textContent = `${GameState.pearls}`;
     document.getElementById("boat-badge").textContent = getBoatByTier(getCurrentBoatTier()).name;
     this.renderCoolerStrip();
+    this.updateTabTitle();
   }
 
   renderShop() {
@@ -862,6 +898,8 @@ class FlyFishingGame {
       );
       this.waterScene.render(nowMs, GameState.currentZone);
     }
+
+    this.updateTabTitle(false, nowMs);
 
     if (nowMs - this.lastSaveMs > 10000) {
       this.lastSaveMs = nowMs;
