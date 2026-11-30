@@ -51,12 +51,20 @@ function getFishByZone(zoneId) {
 }
 
 function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shinyBoostMult = 1.0) {
-  const pool = getFishByZone(zoneId);
+  const resolvedZoneId = typeof normalizeZoneId === "function" ? normalizeZoneId(zoneId) : zoneId;
+  let pool = getFishByZone(resolvedZoneId);
+  if (!pool || pool.length === 0) {
+    pool = getFishByZone(FISHING_ZONES[0].id);
+  }
   if (!pool || pool.length === 0) return null;
+
+  const safeCastMult = Number.isFinite(castQualityMult) && castQualityMult > 0 ? castQualityMult : 1.0;
+  const safeRareMult = Number.isFinite(rareBoostMult) && rareBoostMult > 0 ? rareBoostMult : 1.0;
+  const safeShinyMult = Number.isFinite(shinyBoostMult) && shinyBoostMult > 0 ? shinyBoostMult : 1.0;
 
   const weighted = pool.map((fish) => {
     const isHigherRarity = fish.rarity !== "common";
-    const qualityFactor = isHigherRarity ? (1 + (castQualityMult - 1) * 0.65) * rareBoostMult : 1.0;
+    const qualityFactor = isHigherRarity ? (1 + (safeCastMult - 1) * 0.65) * safeRareMult : 1.0;
     return {
       fish,
       w: Math.max(0.25, fish.weight * qualityFactor)
@@ -77,16 +85,16 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
 
   const lengthIn = Number((chosen.minLen + Math.random() * (chosen.maxLen - chosen.minLen)).toFixed(1));
   const sizeRatio = (lengthIn - chosen.minLen) / Math.max(1, chosen.maxLen - chosen.minLen);
-  const isShiny = Math.random() < Math.min(0.45, 0.04 * shinyBoostMult);
+  const isShiny = Math.random() < Math.min(0.45, 0.04 * safeShinyMult);
 
-  const zoneObj = getZoneById(zoneId);
+  const zoneObj = getZoneById(resolvedZoneId);
   const rarityBonus = (RARITY_CONFIG[chosen.rarity] && RARITY_CONFIG[chosen.rarity].rarityBonus) || 0;
   const rawValue =
     chosen.baseValue *
     zoneObj.valueMult *
     (0.85 + sizeRatio * 0.55) *
     (1 + rarityBonus) *
-    castQualityMult *
+    safeCastMult *
     (isShiny ? 2.25 : 1.0);
 
   return {

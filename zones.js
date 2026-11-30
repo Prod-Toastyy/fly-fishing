@@ -99,8 +99,19 @@ const FISHING_ZONES = [
   }
 ];
 
+const LEGACY_ZONE_MAP = {
+  pond: "pier"
+};
+
+function normalizeZoneId(zoneId) {
+  const mapped = (typeof zoneId === "string" && LEGACY_ZONE_MAP[zoneId]) || zoneId;
+  const found = FISHING_ZONES.find((z) => z.id === mapped);
+  return found ? found.id : FISHING_ZONES[0].id;
+}
+
 function getZoneById(zoneId) {
-  return FISHING_ZONES.find((z) => z.id === zoneId) || FISHING_ZONES[0];
+  const normalized = normalizeZoneId(zoneId);
+  return FISHING_ZONES.find((z) => z.id === normalized) || FISHING_ZONES[0];
 }
 
 function getBoatByTier(tier) {

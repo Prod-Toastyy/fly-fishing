@@ -11,6 +11,7 @@
   <script defer src="zones.js"></script>
   <script defer src="art.js"></script>
   <script defer src="fish-data.js"></script>
+  <script defer src="supabase.js"></script>
   <script defer src="state.js"></script>
 
   <!-- Audio, water scene & cast timing dial -->
@@ -630,7 +631,10 @@
       </div>
 
       <div class="menu-section">
-        <h3>Account</h3>
+        <div class="menu-section-head">
+          <h3>Account &amp; Cloud Save</h3>
+          <span id="cloud-status-pill" class="tier-badge">Cloud: Connecting…</span>
+        </div>
         <div id="account-box" class="account-box"></div>
       </div>
 

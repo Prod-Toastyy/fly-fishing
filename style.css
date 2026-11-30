@@ -926,6 +926,11 @@ body::after {
 .company-head .btn { margin-top: 8px; }
 .menu-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
 .menu-section h3 { margin: 0 0 10px; font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+.menu-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.menu-section-head h3 { margin: 0; }
+.tier-badge.cloud-online { color: var(--accent); border-color: var(--accent); }
+.tier-badge.cloud-syncing { color: var(--warm); border-color: var(--warm); }
+.tier-badge.cloud-offline { color: var(--text-muted); border-color: var(--border-subtle); }
 .account-box { display: flex; flex-direction: column; gap: 8px; }
 .acct-input { padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--bg-page); color: var(--text-main); font-size: 0.9rem; }
 .acct-msg { font-size: 0.82rem; color: var(--text-muted); }

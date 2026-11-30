@@ -49,11 +49,30 @@ class FlyFishingGame {
       if (offlineCatches > 0) {
         this.showToast(`Welcome back! Nets hauled ${offlineCatches} fish while away.`);
       }
+      saveGameToLocal();
     }
     this.applyZoneTheme(GameState.currentZone);
     sound.applyVolumes();
     this.syncOptionsInputs();
     this.castDial.markDirty();
+  }
+
+  resetFishingPhase() {
+    this.phase = FISHING_PHASE.IDLE;
+    this.biteTimerSec = 0;
+    this.pendingBiteTimer = 0;
+    this.biteWindowSec = 3.2;
+    this.hookedCatch = null;
+    this.castDial.cancelCharge();
+    document.getElementById("btn-cast-hold")?.classList.remove("is-holding");
+    if (this.waterScene) {
+      this.waterScene.pendingLaunch = null;
+      this.waterScene.flight = null;
+      this.waterScene.setCharge(false, null, 0);
+      this.waterScene.setBobber(false, false);
+    }
+    this.setStatusBanner("Hold Cast (or Space) to sweep the arc");
+    this.updateCastButtons();
   }
 
   applyZoneTheme(zoneId) {
@@ -310,11 +329,13 @@ class FlyFishingGame {
       try {
         const parsed = JSON.parse(box.value);
         if (applyLoadedState(parsed)) {
-          saveGameToLocal();
+          this.resetFishingPhase();
+          saveGameToLocal(true, true);
           this.applyZoneTheme(GameState.currentZone);
           this.syncOptionsInputs();
           this.castDial.markDirty();
           this.renderAll();
+          this.company.updateHud();
           this.showToast("Save imported successfully!");
         }
       } catch {
@@ -341,7 +362,8 @@ class FlyFishingGame {
       GameState.options = keepOptions;
       GameState.totalCaughtAllTime = keepAllTime;
       GameState.company = keepCompany;
-      saveGameToLocal();
+      this.resetFishingPhase();
+      saveGameToLocal(true, true);
       this.company.closeMenu();
       this.applyZoneTheme(GameState.currentZone);
       this.renderAll();
@@ -349,9 +371,13 @@ class FlyFishingGame {
     });
 
     document.getElementById("btn-hard-reset").addEventListener("click", () => {
-      if (!confirm("Wipe all local save data and start completely fresh?")) return;
+      if (!confirm("Wipe all save data (local & cloud if signed in) and start completely fresh?")) return;
       GameState = createDefaultState();
       localStorage.removeItem(SAVE_KEY);
+      if (typeof CloudSave !== "undefined" && CloudSave.user) {
+        CloudSave.pushToCloud(getGameSnapshot());
+      }
+      this.resetFishingPhase();
       this.applyZoneTheme(GameState.currentZone);
       this.syncOptionsInputs();
       this.castDial.markDirty();
@@ -370,8 +396,11 @@ class FlyFishingGame {
     const boat = getBoatByTier(getCurrentBoatTier());
     const pole = getEquippedPole();
 
-    const baseWait = zone.biteIntervalSec / ((boat.biteSpeedMult || 1.0) * (pole.biteSpeedMult || 1.0));
-    this.pendingBiteTimer = Math.max(0.45, baseWait * this.activeCastBand.biteWaitMult);
+    const biteInterval = Number.isFinite(zone.biteIntervalSec) && zone.biteIntervalSec > 0 ? zone.biteIntervalSec : 3.45;
+    const speedMult = (boat.biteSpeedMult || 1.0) * (pole.biteSpeedMult || 1.0);
+    const baseWait = biteInterval / (Number.isFinite(speedMult) && speedMult > 0 ? speedMult : 1.0);
+    const bandMult = Number.isFinite(this.activeCastBand.biteWaitMult) ? this.activeCastBand.biteWaitMult : 1.0;
+    this.pendingBiteTimer = Math.max(0.45, baseWait * bandMult);
     this.biteWindowSec = 3.2;
 
     this.phase = FISHING_PHASE.CASTING;
@@ -396,14 +425,24 @@ class FlyFishingGame {
   }
 
   triggerBite() {
-    const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
+    GameState.currentZone = normalizeZoneId(GameState.currentZone);
+    const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+      ? GameState.activeBaitBonus.rareMult
+      : 1.0;
     this.hookedCatch = rollFishCatch(
       GameState.currentZone,
       this.activeCastBand.valueMult,
       rareBoost,
       rareBoost
     );
-    if (!this.hookedCatch) return;
+    if (!this.hookedCatch) {
+      this.phase = FISHING_PHASE.IDLE;
+      this.biteTimerSec = 0;
+      this.waterScene.retractLine();
+      this.setStatusBanner("Nothing bit — Hold Cast (or Space) to try again.");
+      this.updateCastButtons();
+      return;
+    }
     this.phase = FISHING_PHASE.BITING;
     this.biteWindowSec = 3.0;
     this.waterScene.setBobber(true, true);
@@ -580,6 +619,7 @@ class FlyFishingGame {
         actionBtn.textContent = "Set Sail";
         actionBtn.addEventListener("click", () => {
           GameState.currentZone = zone.id;
+          this.resetFishingPhase();
           this.applyZoneTheme(zone.id);
           this.renderAll();
           document.getElementById("modal-travel").classList.add("hidden");
@@ -768,18 +808,20 @@ class FlyFishingGame {
     if (rate > 0) {
       this.passiveAccumulator += rate * dtSec;
       const cap = getCoolerCapacity();
-      const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
+      const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+        ? GameState.activeBaitBonus.rareMult
+        : 1.0;
 
       while (this.passiveAccumulator >= 1) {
         this.passiveAccumulator -= 1;
         if (GameState.cooler.length >= cap && !GameState.options.autoSellWhenFull) {
           continue;
         }
+        const roll = rollFishCatch(GameState.currentZone, 1.0, rareBoost, rareBoost);
+        if (!roll) continue;
         if (GameState.bait > 0) {
           GameState.bait -= 1;
         }
-        const roll = rollFishCatch(GameState.currentZone, 1.0, rareBoost, rareBoost);
-        if (!roll) continue;
         const val = Math.max(1, Math.round(roll.value * 100) / 100);
         const item = {
           id: roll.species.id,
@@ -823,7 +865,7 @@ class FlyFishingGame {
 
     if (nowMs - this.lastSaveMs > 10000) {
       this.lastSaveMs = nowMs;
-      saveGameToLocal();
+      saveGameToLocal(true);
     }
 
     requestAnimationFrame((ts) => this.loop(ts));
@@ -834,8 +876,9 @@ window.addEventListener("DOMContentLoaded", () => {
   window.flyFishingApp = new FlyFishingGame();
 });
 
-// Save when the tab is hidden/closed so offline progress and the cooler never lose a catch.
+// Save locally and flush to cloud when the tab is hidden/closed so offline progress and the cooler never lose a catch.
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) saveGameToLocal();
+  if (document.hidden) saveGameOnExit();
 });
-window.addEventListener("beforeunload", () => saveGameToLocal());
+window.addEventListener("pagehide", () => saveGameOnExit());
+window.addEventListener("beforeunload", () => saveGameOnExit());

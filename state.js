@@ -307,12 +307,34 @@ function getPassiveFishPerSec() {
   return rate;
 }
 
-function saveGameToLocal() {
+function getGameSnapshot() {
   GameState.lastSavedAt = Date.now();
+  return JSON.parse(JSON.stringify(GameState));
+}
+
+function saveGameToLocal(syncCloud = false, immediate = false) {
+  const snapshot = getGameSnapshot();
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(GameState));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
   } catch (err) {
     console.warn("Local save skipped:", err);
+  }
+  if (syncCloud && typeof CloudSave !== "undefined" && CloudSave.user) {
+    if (immediate) CloudSave.pushToCloud(snapshot);
+    else CloudSave.queuePush(snapshot);
+  }
+  return snapshot;
+}
+
+function saveGameOnExit() {
+  const snapshot = getGameSnapshot();
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+  } catch (err) {
+    console.warn("Exit local save skipped:", err);
+  }
+  if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.flushOnExit === "function") {
+    CloudSave.flushOnExit(snapshot);
   }
 }
 
@@ -330,41 +352,123 @@ function loadGameFromLocal() {
 function applyLoadedState(parsed) {
   if (!parsed || typeof parsed !== "object") return false;
   const fresh = createDefaultState();
+  const finiteOr = (val, fallback) => (typeof val === "number" && Number.isFinite(val) ? val : fallback);
+  const positiveFiniteOr = (val, fallback) =>
+    (typeof val === "number" && Number.isFinite(val) && val > 0 ? val : fallback);
 
   const ownedItems = Array.isArray(parsed.ownedItems) && parsed.ownedItems.length
-    ? Array.from(new Set([...fresh.ownedItems, ...parsed.ownedItems]))
+    ? Array.from(new Set([...fresh.ownedItems, ...parsed.ownedItems.filter((id) => typeof id === "string")]))
     : fresh.ownedItems;
 
   const equippedPole = POLE_CATALOG.some((p) => p.id === parsed.equippedPole && ownedItems.includes(p.id))
     ? parsed.equippedPole
     : fresh.equippedPole;
 
+  const rawBaitBonus = parsed.activeBaitBonus && typeof parsed.activeBaitBonus === "object"
+    ? parsed.activeBaitBonus
+    : {};
+  const activeBaitBonus = {
+    valueBonus: positiveFiniteOr(rawBaitBonus.valueBonus, fresh.activeBaitBonus.valueBonus),
+    rareMult: positiveFiniteOr(rawBaitBonus.rareMult, fresh.activeBaitBonus.rareMult)
+  };
+
+  const rawOptions = parsed.options && typeof parsed.options === "object" ? parsed.options : {};
+  const options = {
+    ...fresh.options,
+    ...rawOptions,
+    musicVol: Math.max(0, Math.min(1, finiteOr(rawOptions.musicVol, fresh.options.musicVol))),
+    sfxVol: Math.max(0, Math.min(1, finiteOr(rawOptions.sfxVol, fresh.options.sfxVol))),
+    autoSellWhenFull: Boolean(rawOptions.autoSellWhenFull),
+    muted: Boolean(rawOptions.muted)
+  };
+
+  const cooler = Array.isArray(parsed.cooler)
+    ? parsed.cooler
+        .filter((it) => it && typeof it === "object")
+        .map((it) => {
+          const matchedSpecies = FISH_SPECIES.find((f) => f.id === it.id)
+            || (typeof it.id === "string" && it.id.startsWith("pond_")
+              ? FISH_SPECIES.find((f) => f.id === "pier_" + it.id.slice(5))
+              : null);
+          return {
+            ...it,
+            id: matchedSpecies ? matchedSpecies.id : (it.id || FISH_SPECIES[0].id),
+            name: it.name || (matchedSpecies ? matchedSpecies.name : FISH_SPECIES[0].name),
+            value: finiteOr(it.value, matchedSpecies ? matchedSpecies.baseValue : 1),
+            lengthIn: finiteOr(it.lengthIn, matchedSpecies ? matchedSpecies.minLen : 6),
+            isShiny: Boolean(it.isShiny),
+            rarity: it.rarity || (matchedSpecies ? matchedSpecies.rarity : "common")
+          };
+        })
+    : [];
+
+  const rawBook = parsed.book && typeof parsed.book === "object" ? parsed.book : {};
+  const book = { ...fresh.book };
+  for (const f of FISH_SPECIES) {
+    const direct = rawBook[f.id] && typeof rawBook[f.id] === "object" ? rawBook[f.id] : null;
+    const legacyKey = f.id.startsWith("pier_") ? "pond_" + f.id.slice(5) : null;
+    const legacy = legacyKey && rawBook[legacyKey] && typeof rawBook[legacyKey] === "object"
+      ? rawBook[legacyKey]
+      : null;
+
+    if (direct && legacy) {
+      book[f.id] = {
+        caughtCount: finiteOr(direct.caughtCount, 0) + finiteOr(legacy.caughtCount, 0),
+        bestLen: Math.max(finiteOr(direct.bestLen, 0), finiteOr(legacy.bestLen, 0)),
+        shinyCount: finiteOr(direct.shinyCount, 0) + finiteOr(legacy.shinyCount, 0),
+        firstCaughtAt: direct.firstCaughtAt || legacy.firstCaughtAt || null
+      };
+    } else {
+      const src = direct || legacy || {};
+      book[f.id] = {
+        ...fresh.book[f.id],
+        caughtCount: finiteOr(src.caughtCount, 0),
+        bestLen: finiteOr(src.bestLen, 0),
+        shinyCount: finiteOr(src.shinyCount, 0),
+        firstCaughtAt: src.firstCaughtAt || null
+      };
+    }
+  }
+
+  const validZoneIds = new Set(FISHING_ZONES.map((z) => z.id));
+  const unlockedSet = new Set([FISHING_ZONES[0].id]);
+  if (Array.isArray(parsed.unlockedZones)) {
+    for (const zId of parsed.unlockedZones) {
+      if (typeof zId !== "string") continue;
+      const mapped = (typeof LEGACY_ZONE_MAP === "object" && LEGACY_ZONE_MAP[zId]) || zId;
+      if (validZoneIds.has(mapped)) unlockedSet.add(mapped);
+    }
+  }
+  const currentZone = normalizeZoneId(parsed.currentZone);
+  unlockedSet.add(currentZone);
+
   GameState = {
     ...fresh,
     ...parsed,
     version: 2,
+    cash: Math.max(0, finiteOr(parsed.cash, fresh.cash)),
+    bait: Math.max(0, Math.floor(finiteOr(parsed.bait, fresh.bait))),
+    pearls: Math.max(0, Math.floor(finiteOr(parsed.pearls, fresh.pearls))),
+    totalCaughtRun: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtRun, fresh.totalCaughtRun))),
+    totalCaughtAllTime: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtAllTime, fresh.totalCaughtAllTime))),
+    lastSavedAt: finiteOr(parsed.lastSavedAt, fresh.lastSavedAt),
+    currentZone,
+    unlockedZones: Array.from(unlockedSet),
     ownedItems,
     equippedPole,
-    researched: Array.isArray(parsed.researched) ? parsed.researched : [],
-    activeBaitBonus: { ...fresh.activeBaitBonus, ...(parsed.activeBaitBonus || {}) },
-    options: { ...fresh.options, ...(parsed.options || {}) },
+    researched: Array.isArray(parsed.researched) ? parsed.researched.filter((id) => typeof id === "string") : [],
+    activeBaitBonus,
+    options,
     company: { ...fresh.company, ...(parsed.company || {}) },
-    cooler: Array.isArray(parsed.cooler) ? parsed.cooler : []
+    cooler,
+    book
   };
 
-  for (const f of FISH_SPECIES) {
-    const savedEntry = parsed.book && parsed.book[f.id];
-    GameState.book[f.id] = {
-      ...fresh.book[f.id],
-      ...(savedEntry || {})
-    };
-  }
-
-  if (!Array.isArray(GameState.unlockedZones) || GameState.unlockedZones.length === 0) {
-    GameState.unlockedZones = ["pier"];
-  }
-  if (!getZoneById(GameState.currentZone)) {
-    GameState.currentZone = "pier";
+  const boatTier = getCurrentBoatTier();
+  for (const z of FISHING_ZONES) {
+    if (z.requiredBoatTier <= boatTier && !GameState.unlockedZones.includes(z.id)) {
+      GameState.unlockedZones.push(z.id);
+    }
   }
 
   return true;
@@ -379,15 +483,17 @@ function computeOfflineProgress() {
   const cap = getCoolerCapacity();
   const freeSpace = Math.max(0, cap - GameState.cooler.length);
   const potential = Math.min(freeSpace, Math.floor(elapsedSec * rate * 0.65));
-  const rareBoost = GameState.activeBaitBonus ? GameState.activeBaitBonus.rareMult : 1.0;
+  const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+    ? GameState.activeBaitBonus.rareMult
+    : 1.0;
 
   let added = 0;
   for (let i = 0; i < potential; i++) {
+    const roll = rollFishCatch(GameState.currentZone, 0.95, rareBoost, rareBoost);
+    if (!roll) continue;
     if (GameState.bait > 0) {
       GameState.bait -= 1;
     }
-    const roll = rollFishCatch(GameState.currentZone, 0.95, rareBoost, rareBoost);
-    if (!roll) continue;
     GameState.cooler.push({
       id: roll.species.id,
       name: roll.species.name,
