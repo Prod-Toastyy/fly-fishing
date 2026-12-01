@@ -541,24 +541,52 @@ function applyLoadedState(parsed) {
     }
   }
 
+  const researched = Array.isArray(parsed.researched) ? parsed.researched.filter((id) => typeof id === "string") : [];
+  const cashVal = Math.max(0, finiteOr(parsed.cash, fresh.cash));
+  const caughtAllTime = Math.max(0, Math.floor(finiteOr(parsed.totalCaughtAllTime, fresh.totalCaughtAllTime)));
+
+  let lifetimeEarningsVal;
+  if (typeof parsed.lifetimeEarnings === "number" && Number.isFinite(parsed.lifetimeEarnings)) {
+    lifetimeEarningsVal = Math.max(0, Math.round(parsed.lifetimeEarnings * 100) / 100);
+  } else {
+    // Backfill pre-leaderboard saves with a conservative floor (current cash + owned gear + research)
+    let spent = 0;
+    for (const item of SHOP_CATALOG) {
+      if (item.category !== "baits" && ownedItems.includes(item.id) && item.cost > 0) spent += item.cost;
+    }
+    for (const res of RESEARCH_CATALOG) {
+      if (researched.includes(res.id) && res.cost > 0) spent += res.cost;
+    }
+    const baseCash = caughtAllTime > 0 || spent > 0 ? cashVal : 0;
+    lifetimeEarningsVal = Math.max(0, Math.round((baseCash + spent) * 100) / 100);
+  }
+
+  let bestCatchVal;
+  if (typeof parsed.bestCatchValue === "number" && Number.isFinite(parsed.bestCatchValue)) {
+    bestCatchVal = Math.max(0, Math.round(parsed.bestCatchValue * 100) / 100);
+  } else {
+    bestCatchVal = cooler.reduce((mx, it) => Math.max(mx, Number(it.value) || 0), 0);
+    bestCatchVal = Math.max(0, Math.round(bestCatchVal * 100) / 100);
+  }
+
   GameState = {
     ...fresh,
     ...parsed,
     version: 2,
-    cash: Math.max(0, finiteOr(parsed.cash, fresh.cash)),
+    cash: cashVal,
     bait: Math.max(0, Math.floor(finiteOr(parsed.bait, fresh.bait))),
     pearls: Math.max(0, Math.floor(finiteOr(parsed.pearls, fresh.pearls))),
     totalCaughtRun: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtRun, fresh.totalCaughtRun))),
-    totalCaughtAllTime: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtAllTime, fresh.totalCaughtAllTime))),
-    lifetimeEarnings: Math.max(0, Math.round(finiteOr(parsed.lifetimeEarnings, fresh.lifetimeEarnings) * 100) / 100),
-    bestCatchValue: Math.max(0, Math.round(finiteOr(parsed.bestCatchValue, fresh.bestCatchValue) * 100) / 100),
+    totalCaughtAllTime: caughtAllTime,
+    lifetimeEarnings: lifetimeEarningsVal,
+    bestCatchValue: bestCatchVal,
     lastSavedAt: finiteOr(parsed.lastSavedAt, fresh.lastSavedAt),
     currentZone,
     unlockedZones: Array.from(unlockedSet),
     discoveredZones: Array.from(discoveredSet),
     ownedItems,
     equippedPole,
-    researched: Array.isArray(parsed.researched) ? parsed.researched.filter((id) => typeof id === "string") : [],
+    researched,
     activeBaitBonus,
     options,
     company: { ...fresh.company, ...(parsed.company || {}) },
@@ -592,25 +620,31 @@ function computeOfflineProgress() {
     : 1.0;
 
   let added = 0;
+  const pearlMult = 1 + GameState.pearls * 0.05;
+  const sellMult = getSellMultiplier();
   for (let i = 0; i < potential; i++) {
     const roll = rollFishCatch(GameState.currentZone, 0.95, rareBoost, rareBoost);
     if (!roll) continue;
+    const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
+      ? GameState.activeBaitBonus.valueBonus
+      : 1.0;
     if (GameState.bait > 0) {
       GameState.bait -= 1;
     }
+    const baseVal = Math.max(1, Math.round(roll.value * pearlMult * baitBonus * 100) / 100);
     GameState.cooler.push({
       id: roll.species.id,
       name: roll.species.name,
-      value: roll.value,
+      value: baseVal,
       lengthIn: roll.lengthIn,
       isShiny: roll.isShiny,
       rarity: roll.species.rarity
     });
     GameState.totalCaughtRun += 1;
     GameState.totalCaughtAllTime += 1;
-    const offlineVal = Math.max(0, Math.round(roll.value * 100) / 100);
-    if (offlineVal > (GameState.bestCatchValue || 0)) {
-      GameState.bestCatchValue = offlineVal;
+    const offlineSoldVal = Math.max(1, Math.round(baseVal * sellMult * 100) / 100);
+    if (offlineSoldVal > (GameState.bestCatchValue || 0)) {
+      GameState.bestCatchValue = offlineSoldVal;
     }
     recordFishInBook(roll);
     added += 1;

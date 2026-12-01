@@ -11,6 +11,11 @@
  * .mp3, .wav and .ogg are all detected.
  */
 
+// Optional custom SFX file overrides (add paths here when dropping files into audio/sfx/
+// so browsers don't spam 404 console errors probing missing files on every load).
+// Example: { swoosh: "audio/sfx/swoosh.mp3", plop: "audio/sfx/plop.mp3" }
+const CUSTOM_SFX_FILES = {};
+
 class SoundManager {
   constructor() {
     this.currentZoneId = null;
@@ -42,19 +47,15 @@ class SoundManager {
   }
 
   probeSfxFiles() {
-    const exts = ["mp3", "wav", "ogg"];
     for (const slot of this.sfxSlots) {
       const entry = { audio: null, ok: false };
       this.files[slot] = entry;
-      const tryExt = (i) => {
-        if (i >= exts.length) return;
-        const a = new Audio();
-        a.preload = "auto";
-        a.addEventListener("canplaythrough", () => { entry.audio = a; entry.ok = true; }, { once: true });
-        a.addEventListener("error", () => tryExt(i + 1), { once: true });
-        a.src = `audio/sfx/${slot}.${exts[i]}`;
-      };
-      tryExt(0);
+      const src = CUSTOM_SFX_FILES[slot];
+      if (!src) continue;
+      const a = new Audio();
+      a.preload = "auto";
+      a.addEventListener("canplaythrough", () => { entry.audio = a; entry.ok = true; }, { once: true });
+      a.src = src;
     }
   }
 

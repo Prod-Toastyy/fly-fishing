@@ -104,6 +104,23 @@
     inflight = false;
   }
 
+  async function clear() {
+    if (pending) {
+      clearTimeout(pending);
+      pending = null;
+    }
+    const c = await ensureClient();
+    const uid = await getUserId();
+    if (!c || !uid) return;
+    try {
+      const { error } = await c.from("fishing_profiles").delete().eq("user_id", uid);
+      if (error) console.warn("[leaderboard] clear failed:", error.message);
+      else lastPush = 0;
+    } catch (e) {
+      console.warn("[leaderboard] clear error", e);
+    }
+  }
+
   function flushOnExit() {
     try {
       const C = getCloud();
@@ -219,7 +236,7 @@
         return `<div class="lb-row ${r.user_id === me ? "me" : ""}">
           <div class="lb-rank">#${i + 1}</div>
           <canvas class="lb-emb" width="52" height="52" data-i="${i}"></canvas>
-          <div style="min-width:0"><div class="lb-name">${esc(r.company_name)}</div><div class="lb-sub">${r.collection_pct}% book${bestNote}</div></div>
+          <div style="min-width:0"><div class="lb-name">${esc(r.company_name || "Angler")}</div><div class="lb-sub">${Math.max(0, Number(r.collection_pct) || 0)}% book${bestNote}</div></div>
           <div style="text-align:right"><div class="lb-val">${main}</div><div class="lb-sub">${sub}</div></div></div>`;
       }).join("");
       list.querySelectorAll("canvas.lb-emb").forEach((cv) => {
@@ -248,7 +265,7 @@
     }
   }
 
-  window.FishingLeaderboard = { push, open, refresh: render };
+  window.FishingLeaderboard = { push, clear, open, refresh: render };
 
   document.addEventListener("DOMContentLoaded", () => {
     bindUI();

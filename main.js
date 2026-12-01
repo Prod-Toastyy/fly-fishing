@@ -137,7 +137,8 @@ class FlyFishingGame {
     nameEl.textContent = rec.name;
     const metaEl = document.createElement("div");
     metaEl.className = "catch-meta";
-    metaEl.innerHTML = `${rec.lengthIn.toFixed(1)}" &bull; <b>+$${rec.value.toFixed(2)}</b>`;
+    const displayVal = Math.round(rec.value * getSellMultiplier() * 100) / 100;
+    metaEl.innerHTML = `${rec.lengthIn.toFixed(1)}" &bull; <b>+$${displayVal.toFixed(2)}</b>`;
     info.append(rarityEl, nameEl, metaEl);
     card.append(art, info);
 
@@ -205,7 +206,7 @@ class FlyFishingGame {
       const chip = document.createElement("div");
       chip.className = "cooler-chip" + (it.isShiny ? " is-shiny" : "");
       chip.style.borderColor = rar.color;
-      chip.title = `${it.name} — ${it.lengthIn}" — $${it.value.toFixed(2)}`;
+      chip.title = `${it.name} — ${it.lengthIn}" — $${(it.value * sellMult).toFixed(2)}`;
       chip.appendChild(createFishArtElement(getFishById(it.id), { shiny: it.isShiny, size: 26 }));
       el.appendChild(chip);
     }
@@ -424,6 +425,9 @@ class FlyFishingGame {
     if (typeof CloudSave !== "undefined" && CloudSave.user) {
       CloudSave.pushToCloud(getGameSnapshot());
     }
+    if (window.FishingLeaderboard && typeof window.FishingLeaderboard.clear === "function") {
+      window.FishingLeaderboard.clear();
+    }
     this.resetFishingPhase();
     this.applyZoneTheme(GameState.currentZone);
     this.syncOptionsInputs();
@@ -516,15 +520,16 @@ class FlyFishingGame {
     }
 
     const finalLen = Number(this.hookedCatch.lengthIn.toFixed(1));
-    const finalVal = Math.max(
+    const baseCatchVal = Math.max(
       1,
-      Math.round(this.hookedCatch.value * poleMult * sellMult * pearlMult * baitBonus * 100) / 100
+      Math.round(this.hookedCatch.value * poleMult * pearlMult * baitBonus * 100) / 100
     );
+    const soldVal = Math.max(1, Math.round(baseCatchVal * sellMult * 100) / 100);
 
     const catchRecord = {
       id: this.hookedCatch.species.id,
       name: this.hookedCatch.species.name,
-      value: finalVal,
+      value: baseCatchVal,
       lengthIn: finalLen,
       isShiny: this.hookedCatch.isShiny,
       rarity: this.hookedCatch.species.rarity
@@ -534,16 +539,16 @@ class FlyFishingGame {
     if (GameState.cooler.length < cap) {
       GameState.cooler.push(catchRecord);
     } else if (GameState.options.autoSellWhenFull) {
-      GameState.cash = Math.round((GameState.cash + finalVal) * 100) / 100;
-      GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + finalVal) * 100) / 100;
+      GameState.cash = Math.round((GameState.cash + soldVal) * 100) / 100;
+      GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + soldVal) * 100) / 100;
     } else {
       this.showToast("Cooler full! Catch slipped back—sell to make room.");
     }
 
     GameState.totalCaughtRun += 1;
     GameState.totalCaughtAllTime += 1;
-    if (finalVal > (GameState.bestCatchValue || 0)) {
-      GameState.bestCatchValue = finalVal;
+    if (soldVal > (GameState.bestCatchValue || 0)) {
+      GameState.bestCatchValue = soldVal;
     }
     const wasNewSpecies = !(GameState.book[this.hookedCatch.species.id] && GameState.book[this.hookedCatch.species.id].caughtCount > 0);
     recordFishInBook({ ...this.hookedCatch, lengthIn: finalLen });
@@ -601,11 +606,16 @@ class FlyFishingGame {
     GameState.cash = Math.round((GameState.cash - item.cost) * 100) / 100;
 
     if (item.category === "baits") {
+      const hadBait = GameState.bait > 0 && GameState.activeBaitBonus;
+      const nextVal = item.valueBonus || 1.15;
+      const nextRare = item.rareMult || 1.0;
       GameState.bait += item.baitGain || 25;
-      GameState.activeBaitBonus = {
-        valueBonus: item.valueBonus || 1.15,
-        rareMult: item.rareMult || 1.0
-      };
+      GameState.activeBaitBonus = hadBait
+        ? {
+            valueBonus: Math.max(GameState.activeBaitBonus.valueBonus || 1.0, nextVal),
+            rareMult: Math.max(GameState.activeBaitBonus.rareMult || 1.0, nextRare)
+          }
+        : { valueBonus: nextVal, rareMult: nextRare };
       this.showToast(`Stocked ${item.name}!`);
     } else {
       if (!GameState.ownedItems.includes(item.id)) {
@@ -1166,10 +1176,15 @@ class FlyFishingGame {
         }
         const roll = rollFishCatch(GameState.currentZone, 1.0, rareBoost, rareBoost);
         if (!roll) continue;
+        const pearlMult = 1 + GameState.pearls * 0.05;
+        const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
+          ? GameState.activeBaitBonus.valueBonus
+          : 1.0;
         if (GameState.bait > 0) {
           GameState.bait -= 1;
         }
-        const val = Math.max(1, Math.round(roll.value * 100) / 100);
+        const val = Math.max(1, Math.round(roll.value * pearlMult * baitBonus * 100) / 100);
+        const soldVal = Math.max(1, Math.round(val * getSellMultiplier() * 100) / 100);
         const item = {
           id: roll.species.id,
           name: roll.species.name,
@@ -1182,14 +1197,14 @@ class FlyFishingGame {
         if (GameState.cooler.length < cap) {
           GameState.cooler.push(item);
         } else if (GameState.options.autoSellWhenFull) {
-          GameState.cash = Math.round((GameState.cash + val) * 100) / 100;
-          GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + val) * 100) / 100;
+          GameState.cash = Math.round((GameState.cash + soldVal) * 100) / 100;
+          GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + soldVal) * 100) / 100;
         }
 
         GameState.totalCaughtRun += 1;
         GameState.totalCaughtAllTime += 1;
-        if (val > (GameState.bestCatchValue || 0)) {
-          GameState.bestCatchValue = val;
+        if (soldVal > (GameState.bestCatchValue || 0)) {
+          GameState.bestCatchValue = soldVal;
         }
         const wasNewSpecies = !(GameState.book[roll.species.id] && GameState.book[roll.species.id].caughtCount > 0);
         recordFishInBook(roll);

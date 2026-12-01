@@ -85,12 +85,10 @@ fly-fishing-main/
 State machine (`FISHING_PHASE`): `idle` → hold Cast/Space → `charging` → release → `casting` → `waiting_bite` → `biting` (3s window) → reel → `idle`. Spacebar default scroll is prevented (Firefox hold/repeat fix).
 
 - **UI:** "Sell Cooler" button lives on the cooler bar with live value readout. Tackle/Boat Store and Research Workshop are collapsible dropdown panels; completed research is hidden.
-- **Progression:** 5 store tabs (poles, baits, boats, docks, nets) gated by 5 research unlocks; higher boats unlock zones. Prestige gives `floor(totalCaughtRun / 25)` Mastery Pearls (+5% value each); preserves `pearls`, `book`, `options`, `totalCaughtAllTime`, `lifetimeEarnings`, `bestCatchValue`, `company`, `angler`.
+- **Progression:** 5 store tabs (poles, baits, boats, docks, nets) gated by 5 research unlocks; higher boats unlock zones. Prestige gives `floor(totalCaughtRun / 25)` Mastery Pearls (+5% value each); preserves `pearls`, `book`, `options`, `totalCaughtAllTime`, `lifetimeEarnings`, `bestCatchValue`, `discoveredZones`, `company`, `angler`.
 - **Offline progress:** capped at 8h at 65% net rate.
-- **Storage keys:** `localStorage["flyfishing_save_v2"]` (full state; import/export in Settings), `flyfishing_collapsed_sections_v1`, cookie+localStorage `toastyy_theme`/`toastyy_fx`, deck prefs `toastyy_music_deck_v2` (legacy `toastyy_fish_deck_vol_v1`).
-- **Accounts / cloud (`supabase.js`):** Shares Supabase project **`eefwqgonvdcvtghnaacr`** with Pete's Pretzels so one login works across both games. Cloud saves live in `fishing_saves` (`user_id`, `company_name`, `save_data`, `updated_at`); leaderboard profiles live in `fishing_profiles` / `fishing_leaderboard`. Sync-save and logout buttons live in the Company menu and Settings.
+- **Storage keys:** `localStorage["flyfishing_save_v2"]` (full state; import/export in Settings), `flyfishing_collapsed_sections_v1`, `flyfishing_crossgame_themes_v1` (cached Pete's Pretzels account theme unlocks, cleared on logout), cookie+localStorage `toastyy_theme`/`toastyy_fx`, deck prefs `toastyy_music_deck_v2` (legacy `toastyy_fish_deck_vol_v1`).
+- **Accounts / cloud (`supabase.js`):** Shares Supabase project **`eefwqgonvdcvtghnaacr`** with Pete's Pretzels so one login works across both games. Cloud saves live in `fishing_saves` (`user_id`, `company_name`, `save_data`, `updated_at`); leaderboard profiles live in `fishing_profiles` / `fishing_leaderboard`; cross-game unlocks read Pete's Pretzels' `player_saves`. Sync-save and logout buttons live in the Company menu and Settings.
 
-**Known issues to check:**
-- `getSellMultiplier()` is applied in `reelInHookedFish()` and again in `sellCooler()`, inflating dock upgrades. Decide if intentional.
-- Tier-1 boat id mismatch: `zones.js` uses `boat_pier_skiff`, `water.js` `VECTOR_BOATS` uses `jon_boat_1` with fallback.
+**Known issues / design notes:**
 - Game is currently beatable in ~30 minutes (see rebalance idea in TODO).

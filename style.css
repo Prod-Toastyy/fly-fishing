@@ -1333,7 +1333,9 @@ html[data-fx="off"] .btn-reel,
 html[data-fx="off"] .cooler-chip,
 html[data-fx="off"] .catch-card.pop,
 html[data-fx="off"] .scene-stage.shake-small,
-html[data-fx="off"] .scene-stage.shake-big {
+html[data-fx="off"] .scene-stage.shake-big,
+html[data-fx="off"] .row-panel,
+html[data-fx="off"] .modal-card {
   animation: none !important;
 }
 

@@ -405,7 +405,12 @@ class CompanyUI {
     const next = new Set(this._readLocalPretzelsUnlocked());
     if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.loadPretzelsSave === "function") {
       const res = await CloudSave.loadPretzelsSave();
-      if (res && res.ok && res.data) {
+      if (!res || !res.ok) {
+        // Keep existing cached cross-game unlocks on transient network/query errors
+        this.renderThemeDropdown();
+        return;
+      }
+      if (res.data) {
         for (const id of computePretzelsUnlockedThemeIds(res.data)) {
           next.add(id);
         }
