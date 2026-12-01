@@ -616,10 +616,10 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       if (v === "off" || v === "low" || v === "full") return v;
       return API.getDefaultFx();
     },
-    setFx(mode) {
+    setFx(mode, opts) {
       const next = (mode === "off" || mode === "low" || mode === "full") ? mode : API.getDefaultFx();
       FX.mode = next;
-      writeValue(COOKIE_FX, next);
+      if (!opts || opts.persist !== false) writeValue(COOKIE_FX, next);
       startFx();
       window.dispatchEvent(new CustomEvent("toastyy-fx-change", { detail: { mode: next } }));
     },

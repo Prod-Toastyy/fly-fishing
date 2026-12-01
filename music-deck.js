@@ -1674,43 +1674,89 @@
     window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
     window.addEventListener("keydown", handleFirstGesture, { passive: true });
 
-    // XY Pad
+    // XY Pad (throttled playbackRate writes on mobile so dragging never wedges audio/pause)
     const xyPad = host.querySelector("#xy-pad");
     const xyPuck = host.querySelector("#xy-puck");
     const xyResetBtn = host.querySelector("#xy-reset-btn");
     const xySpeedReadout = host.querySelector("#xy-speed-readout");
     const xyToneReadout = host.querySelector("#xy-tone-readout");
 
-    function applyXYPad(nx, ny) {
+    let xyRect = null;
+    let lastAppliedRate = 1;
+    let lastRateApplyMs = 0;
+    let pendingRateTimer = 0;
+    if ("preservesPitch" in audio) audio.preservesPitch = false;
+
+    function commitPlaybackRate(rate, immediate = false) {
+      const clamped = Math.max(0.65, Math.min(1.35, Number(rate.toFixed(2))));
+      if (!immediate && Math.abs(clamped - lastAppliedRate) < 0.02) return;
+      const minGap = isMobileDeck() ? 95 : 30;
+      const now = performance.now();
+      if (pendingRateTimer) {
+        clearTimeout(pendingRateTimer);
+        pendingRateTimer = 0;
+      }
+      if (immediate || now - lastRateApplyMs >= minGap) {
+        lastRateApplyMs = now;
+        lastAppliedRate = clamped;
+        try { audio.playbackRate = clamped; } catch (_) {}
+      } else {
+        pendingRateTimer = setTimeout(() => {
+          pendingRateTimer = 0;
+          lastRateApplyMs = performance.now();
+          lastAppliedRate = clamped;
+          try { audio.playbackRate = clamped; } catch (_) {}
+        }, minGap - (now - lastRateApplyMs));
+      }
+    }
+
+    function applyXYPad(nx, ny, { immediate = false } = {}) {
       xyNormX = Math.max(-1, Math.min(1, nx));
       xyNormY = Math.max(-1, Math.min(1, ny));
       xyPuck.style.left = `${(xyNormX * 0.5 + 0.5) * 100}%`;
       xyPuck.style.top = `${(-xyNormY * 0.5 + 0.5) * 100}%`;
       const rate = Number((1 + xyNormX * 0.35).toFixed(2));
-      audio.playbackRate = rate;
-      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      commitPlaybackRate(rate, immediate);
       const tonePct = Math.round(xyNormY * 100);
       xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;
       xyToneReadout.textContent = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
     }
 
     function updateXYFromClient(clientX, clientY) {
-      const rect = xyPad.getBoundingClientRect();
+      const rect = xyRect || xyPad.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       applyXYPad(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
     }
 
+    function endXYDrag(e) {
+      if (!draggingXY) return;
+      draggingXY = false;
+      xyRect = null;
+      if (e && typeof xyPad.releasePointerCapture === "function") {
+        try { xyPad.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      applyXYPad(xyNormX, xyNormY, { immediate: true });
+    }
+
     xyPad.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       draggingXY = true;
-      xyPad.setPointerCapture(e.pointerId);
+      xyRect = xyPad.getBoundingClientRect();
+      try { xyPad.setPointerCapture(e.pointerId); } catch (_) {}
       updateXYFromClient(e.clientX, e.clientY);
     });
-    xyPad.addEventListener("pointermove", (e) => { if (draggingXY) updateXYFromClient(e.clientX, e.clientY); });
-    xyPad.addEventListener("pointerup", () => { draggingXY = false; });
-    xyPad.addEventListener("pointercancel", () => { draggingXY = false; });
-    xyPad.addEventListener("dblclick", () => applyXYPad(0, 0));
-    xyResetBtn.addEventListener("click", (e) => { e.stopPropagation(); applyXYPad(0, 0); });
-    applyXYPad(0, 0);
+    xyPad.addEventListener("pointermove", (e) => {
+      if (!draggingXY) return;
+      e.preventDefault();
+      updateXYFromClient(e.clientX, e.clientY);
+    });
+    xyPad.addEventListener("pointerup", endXYDrag);
+    xyPad.addEventListener("pointercancel", endXYDrag);
+    xyPad.addEventListener("lostpointercapture", endXYDrag);
+    xyPad.addEventListener("dblclick", () => applyXYPad(0, 0, { immediate: true }));
+    xyResetBtn.addEventListener("click", (e) => { e.stopPropagation(); applyXYPad(0, 0, { immediate: true }); });
+    applyXYPad(0, 0, { immediate: true });
 
     // FX Knobs
     const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0, bitcrush: 0 };
