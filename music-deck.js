@@ -190,7 +190,7 @@
     }
 
     #toastyy-bar-deck #toast-fx-xy-dropdown {
-      width: min(440px, calc(100vw - 24px));
+      width: min(500px, calc(100vw - 24px));
     }
 
     #toastyy-bar-deck #toast-music-dropdown {
@@ -229,7 +229,7 @@
 
     #toastyy-bar-deck .tmd-fx-combo {
       display: grid;
-      grid-template-columns: minmax(145px, 180px) minmax(190px, 1fr);
+      grid-template-columns: minmax(140px, 168px) minmax(245px, 1fr);
       gap: 12px;
       align-items: center;
     }
@@ -279,7 +279,7 @@
 
     #toastyy-bar-deck .tmd-knob-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(44px, 1fr));
+      grid-template-columns: repeat(5, minmax(42px, 1fr));
       gap: 6px;
     }
 
@@ -398,6 +398,10 @@
       }
       #toastyy-bar-deck .tmd-fx-combo {
         grid-template-columns: 1fr;
+      }
+      #toastyy-bar-deck .tmd-knob-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
       }
       #toastyy-bar-deck .tmd-dropdown {
         right: auto;
@@ -588,6 +592,11 @@
               <span class="tmd-knob-name">BASS</span>
               <span id="val-bass" class="tmd-knob-val">+0.0dB</span>
             </div>
+            <div class="tmd-knob-slot">
+              <div id="knob-bitcrush" class="tmd-knob-dial" role="slider" tabindex="0" aria-label="Bitcrush" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+              <span class="tmd-knob-name">CRUSH</span>
+              <span id="val-bitcrush" class="tmd-knob-val">0%</span>
+            </div>
           </div>
         </div>
       </div>
@@ -671,6 +680,71 @@
       return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     }
 
+    const BITCRUSH_WORKLET_CODE = `
+      class ToastyyBitcrusher extends AudioWorkletProcessor {
+        static get parameterDescriptors() {
+          return [{ name: "amount", defaultValue: 0, minValue: 0, maxValue: 1, automationRate: "k-rate" }];
+        }
+        constructor() {
+          super();
+          this._phase = 0;
+          this._last = [];
+        }
+        process(inputs, outputs, parameters) {
+          const input = inputs[0];
+          const output = outputs[0];
+          if (!input || !output || !output.length) return true;
+          const inCh = input.length;
+          if (!inCh) return true;
+          const outCh = output.length;
+          const amt = parameters.amount[0];
+          if (amt <= 0.001) {
+            for (let c = 0; c < outCh; c++) {
+              const src = input[Math.min(c, inCh - 1)];
+              if (src) output[c].set(src);
+            }
+            return true;
+          }
+          const bits = 12 - Math.pow(amt, 0.72) * 9.5;
+          const step = Math.pow(0.5, bits - 1);
+          const normFreq = Math.max(0.045, Math.pow(1 - amt * 0.88, 2.3));
+          const wet = Math.min(1, amt * 8);
+          const dry = 1 - wet;
+          const len = output[0].length;
+          for (let i = 0; i < len; i++) {
+            this._phase += normFreq;
+            const hold = this._phase >= 1.0;
+            if (hold) this._phase -= 1.0;
+            for (let c = 0; c < outCh; c++) {
+              const s = input[Math.min(c, inCh - 1)][i];
+              if (hold) {
+                this._last[c] = step * Math.floor(s / step + 0.5);
+              }
+              output[c][i] = dry * s + wet * (this._last[c] || 0);
+            }
+          }
+          return true;
+        }
+      }
+      registerProcessor("toastyy-bitcrusher", ToastyyBitcrusher);
+    `;
+
+    function makeBitcrushCurve(amt) {
+      if (amt <= 0.001) return null;
+      const n = 4096;
+      const curve = new Float32Array(n);
+      const bits = 10 - Math.pow(amt, 0.75) * 7.5;
+      const levels = Math.max(2, Math.pow(2, bits - 1));
+      const wet = Math.min(1, amt * 6);
+      const dry = 1 - wet;
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        const q = Math.round(x * levels) / levels;
+        curve[i] = dry * x + wet * q;
+      }
+      return curve;
+    }
+
     // Web Audio FX + Master Gain (essential on iOS where HTMLAudioElement.volume is read-only)
     const meter = {
       actx: null,
@@ -681,11 +755,18 @@
       hpfNode: null,
       lpfNode: null,
       bassNode: null,
+      crushIn: null,
+      crushOut: null,
+      crushShaper: null,
+      crushWorklet: null,
+      crushWorkletReady: false,
+      crushWorkletLoading: false,
+      lastShaperPct: -1,
       dryGain: null,
       wetGain: null,
       masterGain: null,
       convolverNode: null,
-      fxParams: { hpf: 0, lpf: 1, reverb: 0, bass: 0 },
+      fxParams: { hpf: 0, lpf: 1, reverb: 0, bass: 0, bitcrush: 0 },
 
       createReverbBuffer(actx) {
         const sr = actx.sampleRate;
@@ -701,6 +782,40 @@
         return buf;
       },
 
+      initBitcrushWorklet() {
+        if (this.crushWorkletReady || this.crushWorkletLoading) return;
+        if (!this.actx || !this.actx.audioWorklet || typeof AudioWorkletNode === "undefined") return;
+        if (typeof Blob === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return;
+        this.crushWorkletLoading = true;
+        let blobUrl = "";
+        try {
+          blobUrl = URL.createObjectURL(new Blob([BITCRUSH_WORKLET_CODE], { type: "application/javascript" }));
+          this.actx.audioWorklet.addModule(blobUrl).then(() => {
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+            if (!this.actx || !this.crushIn || !this.crushOut) return;
+            try {
+              const node = new AudioWorkletNode(this.actx, "toastyy-bitcrusher");
+              this.crushWorklet = node;
+              this.crushIn.connect(node);
+              node.connect(this.crushOut);
+              if (this.crushShaper) {
+                try { this.crushIn.disconnect(this.crushShaper); } catch (_) {}
+                try { this.crushShaper.disconnect(this.crushOut); } catch (_) {}
+                this.crushShaper.curve = null;
+              }
+              this.crushWorkletReady = true;
+              this.applyFxToNodes();
+            } catch (_) {}
+          }).catch(() => {
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+          });
+        } catch (_) {
+          if (blobUrl) {
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+          }
+        }
+      },
+
       applyFxToNodes() {
         if (!this.actx || !this.hpfNode || !this.lpfNode || !this.bassNode || !this.dryGain || !this.wetGain) return;
         const now = this.actx.currentTime;
@@ -708,12 +823,24 @@
         const lpfFreq = 200 * Math.pow(20000 / 200, this.fxParams.lpf);
         const bassDb = this.fxParams.bass * 14;
         const revMix = this.fxParams.reverb * 0.75;
+        const crushAmt = this.fxParams.bitcrush || 0;
 
         this.hpfNode.frequency.setTargetAtTime(hpfFreq, now, 0.015);
         this.lpfNode.frequency.setTargetAtTime(lpfFreq, now, 0.015);
         this.bassNode.gain.setTargetAtTime(bassDb, now, 0.015);
         this.wetGain.gain.setTargetAtTime(revMix, now, 0.02);
         this.dryGain.gain.setTargetAtTime(1 - revMix * 0.15, now, 0.02);
+
+        if (this.crushWorkletReady && this.crushWorklet) {
+          const p = this.crushWorklet.parameters && this.crushWorklet.parameters.get("amount");
+          if (p) p.setTargetAtTime(crushAmt, now, 0.015);
+        } else if (this.crushShaper) {
+          const pct = Math.round(crushAmt * 100);
+          if (pct !== this.lastShaperPct) {
+            this.lastShaperPct = pct;
+            this.crushShaper.curve = makeBitcrushCurve(crushAmt);
+          }
+        }
       },
 
       applyMasterGain(gainVal, instant = false) {
@@ -756,6 +883,12 @@
             this.bassNode.type = "lowshelf";
             this.bassNode.frequency.value = 115;
 
+            this.crushIn = this.actx.createGain();
+            this.crushOut = this.actx.createGain();
+            this.crushShaper = this.actx.createWaveShaper();
+            this.crushShaper.oversample = "none";
+            this.crushShaper.curve = null;
+
             this.dryGain = this.actx.createGain();
             this.wetGain = this.actx.createGain();
             this.convolverNode = this.actx.createConvolver();
@@ -772,17 +905,21 @@
             this.sourceNode.connect(this.hpfNode);
             this.hpfNode.connect(this.lpfNode);
             this.lpfNode.connect(this.bassNode);
+            this.bassNode.connect(this.crushIn);
+            this.crushIn.connect(this.crushShaper);
+            this.crushShaper.connect(this.crushOut);
 
-            this.bassNode.connect(this.dryGain);
+            this.crushOut.connect(this.dryGain);
             this.dryGain.connect(this.analyser);
 
-            this.bassNode.connect(this.convolverNode);
+            this.crushOut.connect(this.convolverNode);
             this.convolverNode.connect(this.wetGain);
             this.wetGain.connect(this.analyser);
 
             this.analyser.connect(this.masterGain);
             this.masterGain.connect(this.actx.destination);
 
+            this.initBitcrushWorklet();
             this.applyFxToNodes();
             applyOutputGain(true);
           }
@@ -1364,7 +1501,7 @@
     applyXYPad(0, 0);
 
     // FX Knobs
-    const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0 };
+    const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0, bitcrush: 0 };
     const knobConfigs = [
       {
         id: "hpf", el: host.querySelector("#knob-hpf"), valEl: host.querySelector("#val-hpf"),
@@ -1387,6 +1524,10 @@
       {
         id: "bass", el: host.querySelector("#knob-bass"), valEl: host.querySelector("#val-bass"),
         format: (v) => `+${(v * 14).toFixed(1)}dB`
+      },
+      {
+        id: "bitcrush", el: host.querySelector("#knob-bitcrush"), valEl: host.querySelector("#val-bitcrush"),
+        format: (v) => `${Math.round(v * 100)}%`
       }
     ];
 
@@ -1405,6 +1546,7 @@
       setKnobValue(knobConfigs[1], 1, userInitiated);
       setKnobValue(knobConfigs[2], 0, userInitiated);
       setKnobValue(knobConfigs[3], 0, userInitiated);
+      setKnobValue(knobConfigs[4], 0, userInitiated);
     }
 
     knobConfigs.forEach((cfg) => {

@@ -59,7 +59,7 @@ fly-fishing-main/
 
 ## 3. Audio
 
-- **Unified top-menu-bar player (`music-deck.js`):** one `#toast-audio` element handles both **Ambient** (per-zone tracks from `zones.js`) and **Toastyy Beats** (17 tracks). Web Audio graph: HighPass → LowPass → LowShelf bass → dry/wet convolver reverb → Analyser. iOS fix: GainNode volume + `audio.muted`. FX/List popovers are compact; track names scroll at 8 FPS. Not available on `file:` protocol.
+- **Unified top-menu-bar player (`music-deck.js`):** one `#toast-audio` element handles both **Ambient** (per-zone tracks from `zones.js`) and **Toastyy Beats** (17 tracks). Web Audio graph: HighPass → LowPass → LowShelf bass → **Bitcrush** (`CRUSH` knob via `AudioWorklet` + `WaveShaper` fallback) → dry/wet convolver reverb → Analyser → Master Gain. iOS fix: GainNode volume + `audio.muted`. FX/List popovers are compact; track names scroll at 8 FPS. Not available on `file:` protocol.
 - **Settings modal:** SFX volume slider only (music volume lives in the top bar), Cloud Save, Display, Save/Run controls. Graphics/FX controls live ONLY in Settings; Customize Angler lives ONLY in the Company menu.
 - **SFX (`audio.js`):** probes `audio/sfx/<slot>.{mp3,wav,ogg}`, falls back to Web Audio synthesis (no files currently present).
 
