@@ -333,6 +333,8 @@ function createDefaultState() {
     totalCaughtAllTime: 0,
     lifetimeEarnings: 0,
     bestCatchValue: 0,
+    perfectCasts: 0,
+    achievements: [],
     unlockedZones: ["pier"],
     discoveredZones: ["pier"],
     currentZone: "pier",
@@ -580,6 +582,10 @@ function applyLoadedState(parsed) {
     totalCaughtAllTime: caughtAllTime,
     lifetimeEarnings: lifetimeEarningsVal,
     bestCatchValue: bestCatchVal,
+    perfectCasts: Math.max(0, Math.floor(finiteOr(parsed.perfectCasts, fresh.perfectCasts))),
+    achievements: Array.isArray(parsed.achievements)
+      ? Array.from(new Set(parsed.achievements.filter((id) => typeof id === "string")))
+      : [],
     lastSavedAt: finiteOr(parsed.lastSavedAt, fresh.lastSavedAt),
     currentZone,
     unlockedZones: Array.from(unlockedSet),

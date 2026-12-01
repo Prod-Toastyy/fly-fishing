@@ -22,7 +22,7 @@ class SoundManager {
     this.audioCtx = null;
     this.noiseBuf = null;
 
-    this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade"];
+    this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade", "achievement"];
     this.aliases = {
       swoosh: ["swoosh", "cast"],
       plop: ["plop", "splash"]
@@ -276,6 +276,16 @@ class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.start(now);
       osc.stop(now + 0.17);
+    } else if (slot === "achievement") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.08);
+      osc.frequency.setValueAtTime(783.99, now + 0.16);
+      osc.frequency.setValueAtTime(1046.5, now + 0.24);
+      gain.gain.setValueAtTime(0.15 * vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.52);
     } else {
       osc.type = "sine";
       osc.frequency.setValueAtTime(280, now);

@@ -30,6 +30,7 @@
     { id: "firework", name: "Firework Festival",   note: "Bursting fireworks", fx: ["fireworks", "stars"], bg: "#08081c", surface: "#111132", card: "#1b1b4a", hover: "#262666", accent: "#ff4d8d", ink: "#240310", text: "#fff0f7", muted: "#9a96cc", warm: "#ffd166" },
     { id: "opal",     name: "Prismatic Opal",      note: "Iridescent shimmer", fx: ["opal", "sparkles"],   bg: "#0f1320", surface: "#181f33", card: "#232d47", hover: "#303d5e", accent: "#b8f2e6", ink: "#0c1824", text: "#f7f4ff", muted: "#a9b3d4", warm: "#f3c6ff" },
     { id: "trippy",   name: "Trippy Kaleidoscope", note: "Psychedelic waves",  fx: ["trippy"],             bg: "#120421", surface: "#1e0836", card: "#2c0d4d", hover: "#3d1469", accent: "#d4ff00", ink: "#161a00", text: "#f6e8ff", muted: "#b98cd9", warm: "#ff3cf7" },
+    { id: "starlight",name: "Celestial Tide",      note: "Starlight aurora",   fx: ["aurora", "sparkles", "waves", "stars"], bg: "#050918", surface: "#0b122b", card: "#121d42", hover: "#1a2a5c", accent: "#7ef9ff", ink: "#041421", text: "#eef8ff", muted: "#8ca8d4", warm: "#ffe082" },
 
     /* --- Cross-Game Pete's Pretzels Unlockable Themes --- */
     { id: "emerald",         name: "Amazon Emerald",     note: "Fireflies",         fx: ["lanterns"],                bg: "#081612", surface: "#0e221c", card: "#142e26", hover: "#1c3f34", accent: "#2fd49b", ink: "#06140f", text: "#d5f5ea", muted: "#7ab5a2", warm: "#ffd23f" },
@@ -86,9 +87,11 @@
 @keyframes toastyy-rgb-border{0%{border-color:#ff5964}25%{border-color:#ffd166}50%{border-color:#06d6a0}75%{border-color:#118ab2}100%{border-color:#b565f2}}
 @keyframes toastyy-opal-border{0%,100%{border-color:rgba(184,242,230,.48);box-shadow:0 0 14px rgba(184,242,230,.14)}50%{border-color:rgba(243,198,255,.58);box-shadow:0 0 18px rgba(243,198,255,.18)}}
 @keyframes toastyy-trippy-border{0%{border-color:#d4ff00}33%{border-color:#ff3cf7}66%{border-color:#00f5d4}100%{border-color:#d4ff00}}
+@keyframes toastyy-starlight-border{0%,100%{border-color:rgba(126,249,255,.5);box-shadow:0 0 16px rgba(126,249,255,.16)}50%{border-color:rgba(255,224,130,.58);box-shadow:0 0 20px rgba(255,224,130,.18)}}
 html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .modal-card{animation:toastyy-rgb-border 6s linear infinite}
 html:not([data-fx="off"]) body[data-ui-theme="opal"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="opal"] .modal-card{animation:toastyy-opal-border 4.5s ease-in-out infinite}
 html:not([data-fx="off"]) body[data-ui-theme="trippy"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="trippy"] .modal-card{animation:toastyy-trippy-border 4s linear infinite}
+html:not([data-fx="off"]) body[data-ui-theme="starlight"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="starlight"] .modal-card{animation:toastyy-starlight-border 5s ease-in-out infinite}
 html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .modal-card{box-shadow:0 0 16px rgba(184,236,255,.18)}
 `;
     return css;
@@ -119,6 +122,11 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 .tb-pop a.is-current{color:var(--accent,#4ecdc4)}
 .tb-spacer{flex:1 1 8px;min-width:4px}
 .tb-deck{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;text-transform:none;letter-spacing:normal;color:var(--text-main,#e8f4f8)}
+#toastyy-bar button{min-height:auto}
+@media (max-width:768px){
+  #toastyy-bar{flex-wrap:nowrap;gap:8px;padding:4px 10px;font-size:10.5px;letter-spacing:.08em}
+  .tb-nav{gap:10px;min-width:0}
+}
 `;
 
   /* ---------- animated background ---------- */
@@ -591,6 +599,14 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       FX.names = t && Array.isArray(t.fx) ? t.fx : [];
       startFx();
     },
+    clearTheme() {
+      for (const el of [document.documentElement, document.body]) {
+        if (el) delete el.dataset.uiTheme;
+      }
+      FX.theme = null;
+      FX.names = [];
+      startFx();
+    },
     getDefaultFx() {
       if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
       return isMobileDevice() ? "off" : "full";
@@ -615,7 +631,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       if (!document.getElementById("toastyy-theme-style")) {
         const style = document.createElement("style");
         style.id = "toastyy-theme-style";
-        style.textContent = manageTheme ? (BASE_CSS + themeCss()) : BASE_CSS;
+        style.textContent = BASE_CSS + themeCss();
         document.head.appendChild(style);
       }
 
@@ -642,7 +658,9 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
       }
 
-      mountBar(opts.current || "");
+      if (opts.mountBar !== false) {
+        mountBar(opts.current || "");
+      }
       if (manageTheme) {
         API.setTheme(API.getTheme(), { persist: false });
       }

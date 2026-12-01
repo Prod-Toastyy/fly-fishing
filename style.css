@@ -1348,3 +1348,179 @@ html[data-fx="off"] .cooler-chip.is-shiny,
 html[data-fx="off"] .module-card:hover {
   box-shadow: none;
 }
+
+/* ---------- Achievements Modal ---------- */
+.ach-reward-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+.ach-reward-banner.is-unlocked {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+}
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+}
+.ach-card.is-done {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-card));
+}
+.ach-card.is-locked {
+  opacity: 0.72;
+}
+.ach-icon {
+  font-size: 1.35rem;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.ach-body {
+  flex: 1;
+  min-width: 0;
+}
+.ach-title {
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.ach-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.ach-status {
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.ach-card.is-done .ach-status {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+/* ---------- Full Mobile UX & Touch Polish ---------- */
+@media (max-width: 768px) {
+  .hud-bar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .hud-brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .hud-stats {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+    order: 3;
+  }
+  .stat-box {
+    min-width: 0;
+    padding: 4px 5px;
+    text-align: center;
+  }
+  .stat-value {
+    font-size: 0.78rem;
+  }
+  .hud-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    order: 2;
+  }
+  .hud-actions .btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    font-size: 0.78rem;
+    padding: 6px 8px;
+    touch-action: manipulation;
+  }
+  .hud-actions .btn-icon {
+    flex: 0 0 auto;
+    min-width: 38px;
+  }
+  .scene-stage {
+    min-height: 245px;
+  }
+  .btn-cast,
+  .btn-reel {
+    min-height: 44px;
+    padding: 10px 18px;
+    touch-action: manipulation;
+  }
+  .cast-readout {
+    display: none;
+  }
+  .cooler-bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .cooler-sell-btn {
+    width: 100%;
+    min-height: 40px;
+    touch-action: manipulation;
+  }
+  .upgrades-main {
+    padding: 10px;
+    gap: 10px;
+  }
+  .row-panel {
+    padding: 12px;
+  }
+  .row-hint {
+    display: none;
+  }
+  .module-grid,
+  .ach-grid {
+    grid-template-columns: 1fr;
+  }
+  .modal-backdrop {
+    padding: 10px;
+  }
+  .modal-card {
+    padding: 14px;
+    max-height: calc(100dvh - 20px);
+  }
+  .company-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -43,6 +43,9 @@ class FlyFishingGame {
     this.initState();
     this.company = new CompanyUI(this);
     this.company.init();
+    if (window.FishingAchievements) window.FishingAchievements.init(this);
+    this.company.seedKnownTrophies();
+    this.company.renderThemeDropdown();
     this.renderAll();
     requestAnimationFrame((ts) => this.loop(ts));
   }
@@ -295,6 +298,11 @@ class FlyFishingGame {
     });
 
     document.getElementById("btn-sell-all")?.addEventListener("click", () => this.sellCooler());
+    document.getElementById("btn-open-achievements")?.addEventListener("click", () => window.FishingAchievements?.openModal());
+    document.getElementById("btn-company-achievements")?.addEventListener("click", () => {
+      this.company?.closeMenu();
+      window.FishingAchievements?.openModal();
+    });
     document.getElementById("btn-open-book").addEventListener("click", () => this.bookUI.open());
     document.getElementById("btn-open-travel").addEventListener("click", () => this.openTravelModal());
     document.getElementById("btn-open-options").addEventListener("click", () => this.openOptionsModal());
@@ -396,6 +404,8 @@ class FlyFishingGame {
       : ["pier"];
     const keepCompany = GameState.company;
     const keepAngler = GameState.angler;
+    const keepPerfectCasts = GameState.perfectCasts || 0;
+    const keepAchievements = Array.isArray(GameState.achievements) ? [...GameState.achievements] : [];
 
     GameState = createDefaultState();
     GameState.pearls = keepPearls;
@@ -407,6 +417,8 @@ class FlyFishingGame {
     GameState.discoveredZones = keepDiscoveredZones;
     GameState.company = keepCompany;
     GameState.angler = sanitizeAngler(keepAngler);
+    GameState.perfectCasts = keepPerfectCasts;
+    GameState.achievements = keepAchievements;
     this.resetFishingPhase();
     saveGameToLocal(true, true);
     if (window.FishingLeaderboard) window.FishingLeaderboard.push(true);
@@ -414,6 +426,7 @@ class FlyFishingGame {
     document.getElementById("modal-options")?.classList.add("hidden");
     this.applyZoneTheme(GameState.currentZone);
     this.renderAll();
+    window.FishingAchievements?.check(false);
     this.company.checkNewTrophyThemes();
     this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
   }
@@ -439,6 +452,7 @@ class FlyFishingGame {
     this.company.applyTheme();
     this.company.renderThemeDropdown();
     this.company.updateHud();
+    window.FishingAchievements?.updateHudPill();
     this.company.ensureSetup();
     this.showToast("Save wiped.");
   }
@@ -470,7 +484,9 @@ class FlyFishingGame {
     this.biteTimerSec = this.pendingBiteTimer;
     sound.playSfx("plop", { power: q });
     if (perfect) {
+      GameState.perfectCasts = (Number(GameState.perfectCasts) || 0) + 1;
       setTimeout(() => sound.playSfx("perfect"), 90);
+      window.FishingAchievements?.check(false);
     }
     this.shakeScene(perfect ? "big" : "small");
     this.setStatusBanner(`${this.activeCastBand.label} cast (${ft} ft) — waiting for a bite...`);
@@ -552,6 +568,7 @@ class FlyFishingGame {
     }
     const wasNewSpecies = !(GameState.book[this.hookedCatch.species.id] && GameState.book[this.hookedCatch.species.id].caughtCount > 0);
     recordFishInBook({ ...this.hookedCatch, lengthIn: finalLen });
+    window.FishingAchievements?.check(false);
     if (wasNewSpecies || catchRecord.isShiny) {
       this.company?.checkNewTrophyThemes();
     }
@@ -584,6 +601,7 @@ class FlyFishingGame {
     GameState.cooler = [];
     sound.playSfx("sell");
     this.showToast(`Sold ${count} fish for $${total.toFixed(2)}!`);
+    window.FishingAchievements?.check(false);
     this.renderAll();
     if (window.FishingLeaderboard) window.FishingLeaderboard.push(false);
   }
@@ -646,6 +664,7 @@ class FlyFishingGame {
     }
 
     sound.playSfx("upgrade");
+    window.FishingAchievements?.check(false);
     this.renderAll();
   }
 
@@ -658,6 +677,7 @@ class FlyFishingGame {
     GameState.researched.push(res.id);
     sound.playSfx("upgrade");
     this.showToast(`Researched ${res.name}! Check the Store.`);
+    window.FishingAchievements?.check(false);
     this.renderAll();
   }
 
@@ -1208,6 +1228,7 @@ class FlyFishingGame {
         }
         const wasNewSpecies = !(GameState.book[roll.species.id] && GameState.book[roll.species.id].caughtCount > 0);
         recordFishInBook(roll);
+        window.FishingAchievements?.check(false);
         if (wasNewSpecies || roll.isShiny) {
           this.company?.checkNewTrophyThemes();
         }

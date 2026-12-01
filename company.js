@@ -24,9 +24,10 @@ const THEME_UNLOCK_RULES = {
   volcanic: { group: "zone", zone: "ocean", order: 42 },
 
   // Fly Fishing trophy unlocks
-  firework: { group: "trophy", trophy: "prestige",      label: "Prestige once (1+ Pearl)", order: 50 },
-  opal:     { group: "trophy", trophy: "shinies_3",     label: "Catch 3 Shiny fish",       order: 51 },
-  trippy:   { group: "trophy", trophy: "book_complete", label: "100% Collection Book",     order: 52 },
+  firework:  { group: "trophy", trophy: "prestige",         label: "Prestige once (1+ Pearl)", order: 50 },
+  opal:      { group: "trophy", trophy: "shinies_3",        label: "Catch 3 Shiny fish",       order: 51 },
+  trippy:    { group: "trophy", trophy: "book_complete",    label: "100% Collection Book",     order: 52 },
+  starlight: { group: "trophy", trophy: "all_achievements", label: "All 18 Achievements",      order: 53 },
 
   // Cross-game Pete's Pretzels account unlocks
   emerald:           { group: "pretzels", minContinent: 1, label: "Pete's Pretzels: South America",   order: 60 },
@@ -209,6 +210,10 @@ class CompanyUI {
           this.game.syncOptionsInputs();
           this.game.castDial.markDirty();
           this.game.renderAll();
+          if (window.FishingAchievements) {
+            window.FishingAchievements.check(true);
+            window.FishingAchievements.updateHudPill();
+          }
           this.seedKnownTrophies();
           this.updateHud();
           this.applyTheme();
@@ -354,6 +359,7 @@ class CompanyUI {
 
     this.renderThemeDropdown();
     this.renderAccount();
+    if (window.FishingAchievements) window.FishingAchievements.updateHudPill();
     this.menuModal.classList.remove("hidden");
     if (window.FishingLeaderboard) {
       window.FishingLeaderboard.refresh({ pushFirst: true });
@@ -457,6 +463,13 @@ class CompanyUI {
     if (trophyId === "prestige") return (Number(GameState.pearls) || 0) >= 1;
     if (trophyId === "shinies_3") return this.getTotalShinyCount() >= 3;
     if (trophyId === "book_complete") return this.isBookComplete();
+    if (trophyId === "all_achievements") {
+      if (window.FishingAchievements && typeof window.FishingAchievements.hasAll === "function") {
+        return window.FishingAchievements.hasAll();
+      }
+      const total = typeof FISHING_ACHIEVEMENTS !== "undefined" ? FISHING_ACHIEVEMENTS.length : 18;
+      return Array.isArray(GameState.achievements) && GameState.achievements.length >= total;
+    }
     return false;
   }
 

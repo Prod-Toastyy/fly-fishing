@@ -15,6 +15,7 @@
   <script defer src="fish-data.js"></script>
   <script defer src="supabase.js"></script>
   <script defer src="state.js"></script>
+  <script defer src="achievements.js"></script>
 
   <!-- Audio, water scene & cast timing dial -->
   <script defer src="audio.js"></script>
@@ -67,6 +68,9 @@
     </div>
 
     <div class="hud-actions">
+      <button id="btn-open-achievements" class="btn btn-ghost" type="button" title="Achievements &amp; Reward Theme">
+        🏆 <span id="ach-progress-pill" class="mini-badge">0/18</span>
+      </button>
       <button id="btn-open-book" class="btn btn-ghost" type="button">
         Collection <span id="book-progress-pill" class="mini-badge">0%</span>
       </button>
@@ -168,6 +172,21 @@
       </div>
       <div id="book-zone-tabs" class="tab-strip"></div>
       <div id="book-grid" class="book-grid"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Achievements -->
+  <div id="modal-achievements" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="achievements-title">🏆 Angler Achievements</h2>
+          <p id="achievements-summary" class="modal-sub">0 / 18 Achievements Unlocked</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-achievements" type="button">✕</button>
+      </div>
+      <div id="achievements-reward-banner" class="ach-reward-banner"></div>
+      <div id="achievements-grid" class="ach-grid"></div>
     </div>
   </div>
 
@@ -283,6 +302,7 @@
             <div class="company-head-actions">
               <button id="btn-edit-company" class="btn btn-ghost" type="button">✏️ Edit name &amp; emblem</button>
               <button id="btn-edit-angler" class="btn btn-ghost" type="button">🎣 Customize Angler</button>
+              <button id="btn-company-achievements" class="btn btn-ghost" type="button">🏆 Achievements <span id="company-ach-pill" class="mini-badge">0 / 18</span></button>
             </div>
           </div>
         </div>
@@ -317,7 +337,7 @@
       <div class="menu-section">
         <div class="menu-section-head">
           <h3>Theme</h3>
-          <span id="theme-unlock-pill" class="tier-badge">4 / 27 Unlocked</span>
+          <span id="theme-unlock-pill" class="tier-badge">4 / 28 Unlocked</span>
         </div>
         <div class="theme-dropdown-row">
           <span id="theme-preview-dots" class="theme-dots" aria-hidden="true"></span>
