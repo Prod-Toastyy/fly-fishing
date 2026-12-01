@@ -226,6 +226,22 @@ const CloudSave = {
     }
   },
 
+  async loadPretzelsSave() {
+    if (!(await this.ensureReady()) || !this.user) return { ok: false, data: null, error: null };
+    try {
+      const { data, error } = await this.client
+        .from("player_saves")
+        .select("save_data,updated_at")
+        .eq("user_id", this.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return { ok: true, data: data ? data.save_data : null, updatedAt: data ? data.updated_at : null, error: null };
+    } catch (error) {
+      console.warn("[cloud] Pete's Pretzels cross-game load skipped:", error && error.message ? error.message : error);
+      return { ok: false, data: null, error };
+    }
+  },
+
   queuePush(snapshotObj) {
     if (!this.user || !snapshotObj) return;
     this._pendingSnapshot = snapshotObj;

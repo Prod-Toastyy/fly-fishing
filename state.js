@@ -331,7 +331,10 @@ function createDefaultState() {
     pearls: 0,
     totalCaughtRun: 0,
     totalCaughtAllTime: 0,
+    lifetimeEarnings: 0,
+    bestCatchValue: 0,
     unlockedZones: ["pier"],
+    discoveredZones: ["pier"],
     currentZone: "pier",
     equippedPole: "pole_cane",
     ownedItems: ["pole_cane", "boat_pier_skiff"],
@@ -529,6 +532,15 @@ function applyLoadedState(parsed) {
   const currentZone = normalizeZoneId(parsed.currentZone);
   unlockedSet.add(currentZone);
 
+  const discoveredSet = new Set(unlockedSet);
+  if (Array.isArray(parsed.discoveredZones)) {
+    for (const zId of parsed.discoveredZones) {
+      if (typeof zId !== "string") continue;
+      const mapped = (typeof LEGACY_ZONE_MAP === "object" && LEGACY_ZONE_MAP[zId]) || zId;
+      if (validZoneIds.has(mapped)) discoveredSet.add(mapped);
+    }
+  }
+
   GameState = {
     ...fresh,
     ...parsed,
@@ -538,9 +550,12 @@ function applyLoadedState(parsed) {
     pearls: Math.max(0, Math.floor(finiteOr(parsed.pearls, fresh.pearls))),
     totalCaughtRun: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtRun, fresh.totalCaughtRun))),
     totalCaughtAllTime: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtAllTime, fresh.totalCaughtAllTime))),
+    lifetimeEarnings: Math.max(0, Math.round(finiteOr(parsed.lifetimeEarnings, fresh.lifetimeEarnings) * 100) / 100),
+    bestCatchValue: Math.max(0, Math.round(finiteOr(parsed.bestCatchValue, fresh.bestCatchValue) * 100) / 100),
     lastSavedAt: finiteOr(parsed.lastSavedAt, fresh.lastSavedAt),
     currentZone,
     unlockedZones: Array.from(unlockedSet),
+    discoveredZones: Array.from(discoveredSet),
     ownedItems,
     equippedPole,
     researched: Array.isArray(parsed.researched) ? parsed.researched.filter((id) => typeof id === "string") : [],
@@ -554,8 +569,9 @@ function applyLoadedState(parsed) {
 
   const boatTier = getCurrentBoatTier();
   for (const z of FISHING_ZONES) {
-    if (z.requiredBoatTier <= boatTier && !GameState.unlockedZones.includes(z.id)) {
-      GameState.unlockedZones.push(z.id);
+    if (z.requiredBoatTier <= boatTier) {
+      if (!GameState.unlockedZones.includes(z.id)) GameState.unlockedZones.push(z.id);
+      if (!GameState.discoveredZones.includes(z.id)) GameState.discoveredZones.push(z.id);
     }
   }
 
@@ -592,6 +608,10 @@ function computeOfflineProgress() {
     });
     GameState.totalCaughtRun += 1;
     GameState.totalCaughtAllTime += 1;
+    const offlineVal = Math.max(0, Math.round(roll.value * 100) / 100);
+    if (offlineVal > (GameState.bestCatchValue || 0)) {
+      GameState.bestCatchValue = offlineVal;
+    }
     recordFishInBook(roll);
     added += 1;
   }

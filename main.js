@@ -360,6 +360,9 @@ class FlyFishingGame {
           this.syncOptionsInputs();
           this.castDial.markDirty();
           this.renderAll();
+          this.company.seedKnownTrophies();
+          this.company.applyTheme();
+          this.company.renderThemeDropdown();
           this.company.updateHud();
           this.showToast("Save imported successfully!");
         }
@@ -385,6 +388,11 @@ class FlyFishingGame {
     const keepBook = GameState.book;
     const keepOptions = GameState.options;
     const keepAllTime = GameState.totalCaughtAllTime;
+    const keepLifetimeEarnings = GameState.lifetimeEarnings || 0;
+    const keepBestCatchValue = GameState.bestCatchValue || 0;
+    const keepDiscoveredZones = Array.isArray(GameState.discoveredZones)
+      ? Array.from(new Set([...GameState.discoveredZones, ...(GameState.unlockedZones || [])]))
+      : ["pier"];
     const keepCompany = GameState.company;
     const keepAngler = GameState.angler;
 
@@ -393,14 +401,19 @@ class FlyFishingGame {
     GameState.book = keepBook;
     GameState.options = keepOptions;
     GameState.totalCaughtAllTime = keepAllTime;
+    GameState.lifetimeEarnings = keepLifetimeEarnings;
+    GameState.bestCatchValue = keepBestCatchValue;
+    GameState.discoveredZones = keepDiscoveredZones;
     GameState.company = keepCompany;
     GameState.angler = sanitizeAngler(keepAngler);
     this.resetFishingPhase();
     saveGameToLocal(true, true);
+    if (window.FishingLeaderboard) window.FishingLeaderboard.push(true);
     this.company.closeMenu();
     document.getElementById("modal-options")?.classList.add("hidden");
     this.applyZoneTheme(GameState.currentZone);
     this.renderAll();
+    this.company.checkNewTrophyThemes();
     this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
   }
 
@@ -418,7 +431,9 @@ class FlyFishingGame {
     this.renderAll();
     this.company.closeMenu();
     document.getElementById("modal-options")?.classList.add("hidden");
+    this.company.seedKnownTrophies();
     this.company.applyTheme();
+    this.company.renderThemeDropdown();
     this.company.updateHud();
     this.company.ensureSetup();
     this.showToast("Save wiped.");
@@ -520,13 +535,21 @@ class FlyFishingGame {
       GameState.cooler.push(catchRecord);
     } else if (GameState.options.autoSellWhenFull) {
       GameState.cash = Math.round((GameState.cash + finalVal) * 100) / 100;
+      GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + finalVal) * 100) / 100;
     } else {
       this.showToast("Cooler full! Catch slipped back—sell to make room.");
     }
 
     GameState.totalCaughtRun += 1;
     GameState.totalCaughtAllTime += 1;
+    if (finalVal > (GameState.bestCatchValue || 0)) {
+      GameState.bestCatchValue = finalVal;
+    }
+    const wasNewSpecies = !(GameState.book[this.hookedCatch.species.id] && GameState.book[this.hookedCatch.species.id].caughtCount > 0);
     recordFishInBook({ ...this.hookedCatch, lengthIn: finalLen });
+    if (wasNewSpecies || catchRecord.isShiny) {
+      this.company?.checkNewTrophyThemes();
+    }
 
     sound.playSfx("catch");
     this.waterScene.kickRod(0.7);
@@ -549,13 +572,15 @@ class FlyFishingGame {
       return;
     }
     const sellMult = getSellMultiplier();
-    const total = GameState.cooler.reduce((sum, item) => sum + item.value, 0) * sellMult;
+    const total = Math.round(GameState.cooler.reduce((sum, item) => sum + item.value, 0) * sellMult * 100) / 100;
     const count = GameState.cooler.length;
     GameState.cash = Math.round((GameState.cash + total) * 100) / 100;
+    GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + total) * 100) / 100;
     GameState.cooler = [];
     sound.playSfx("sell");
     this.showToast(`Sold ${count} fish for $${total.toFixed(2)}!`);
     this.renderAll();
+    if (window.FishingLeaderboard) window.FishingLeaderboard.push(false);
   }
 
   buyShopItem(item) {
@@ -592,12 +617,19 @@ class FlyFishingGame {
       }
       if (item.category === "boats") {
         const newTier = getCurrentBoatTier();
+        if (!Array.isArray(GameState.discoveredZones)) GameState.discoveredZones = ["pier"];
         for (const z of FISHING_ZONES) {
-          if (z.requiredBoatTier <= newTier && !GameState.unlockedZones.includes(z.id)) {
-            GameState.unlockedZones.push(z.id);
+          if (z.requiredBoatTier <= newTier) {
+            if (!GameState.unlockedZones.includes(z.id)) {
+              GameState.unlockedZones.push(z.id);
+            }
+            if (!GameState.discoveredZones.includes(z.id)) {
+              GameState.discoveredZones.push(z.id);
+            }
           }
         }
-        this.showToast(`Bought ${item.name}! New waters unlocked.`);
+        this.company?.renderThemeDropdown();
+        this.showToast(`Bought ${item.name}! New waters & themes unlocked.`);
       } else {
         this.showToast(`Purchased ${item.name}!`);
       }
@@ -1151,11 +1183,19 @@ class FlyFishingGame {
           GameState.cooler.push(item);
         } else if (GameState.options.autoSellWhenFull) {
           GameState.cash = Math.round((GameState.cash + val) * 100) / 100;
+          GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + val) * 100) / 100;
         }
 
         GameState.totalCaughtRun += 1;
         GameState.totalCaughtAllTime += 1;
+        if (val > (GameState.bestCatchValue || 0)) {
+          GameState.bestCatchValue = val;
+        }
+        const wasNewSpecies = !(GameState.book[roll.species.id] && GameState.book[roll.species.id].caughtCount > 0);
         recordFishInBook(roll);
+        if (wasNewSpecies || roll.isShiny) {
+          this.company?.checkNewTrophyThemes();
+        }
         this.renderHud();
         this.bookUI.updateHudPill();
       }

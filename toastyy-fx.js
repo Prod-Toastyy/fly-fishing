@@ -1,14 +1,15 @@
 /* toastyy-fx.js — the shared Toastyy look for toastyy.art, pretzels.toastyy.art and fishing.toastyy.art
  *
- * Drop this ONE file into every site and call ToastyyFX.init({ current: "fishing" }) (fishing does it automatically).
- * - 10 themes (same names as toastyy.art) + animated backgrounds: stars, meteors, waves, clouds, CRT scanlines
+ * Drop this ONE file into every site and call ToastyyFX.init({ current: "fishing" }).
+ * - Shared themes across Home, Fly Fishing, and Pete's Pretzels + animated canvas backgrounds:
+ *   stars, meteors, waves, clouds, lanterns, aurora, biolum, embers, fireworks, opal, trippy,
+ *   sparkles, golddust, rainbow, snow, CRT scanlines
  * - Top nav bar with the Games menu
- * - Theme + effects choice is saved in a cookie on .toastyy.art, so picking a theme on one site carries to the others.
- *   (Cookie name: toastyy_theme / toastyy_fx — have toastyy.art read/write the same names and ids.)
- * - To tweak a palette, edit the THEMES table below. That's the only place colors live.
+ * - Theme + effects choice is saved in a cookie on .toastyy.art, so picking a theme carries across sites.
  */
 (function () {
   const THEMES = [
+    /* --- Starters & Classic ToastyyFX themes --- */
     { id: "amber",    name: "Amber CRT",        note: "Stars",            fx: ["stars", "crt"],            bg: "#0d0a05", surface: "#17110a", card: "#211a0f", hover: "#2c2314", accent: "#ffb000", ink: "#1a1000", text: "#ffe9bf", muted: "#b79a62", warm: "#ffd166" },
     { id: "meteors",  name: "Midnight Meteors", note: "Shooting stars",   fx: ["stars", "meteors"],        bg: "#070914", surface: "#0e1226", card: "#151b36", hover: "#1d2548", accent: "#8fb8ff", ink: "#06122b", text: "#eaf1ff", muted: "#8a99bd", warm: "#ffd166" },
     { id: "tide",     name: "Deep Tide",        note: "Waves",            fx: ["waves"],                   bg: "#04121c", surface: "#0a1f2d", card: "#102b3d", hover: "#173a50", accent: "#3fd0d4", ink: "#031a1c", text: "#e4f7fa", muted: "#7fa9b5", warm: "#f6bd60" },
@@ -19,7 +20,27 @@
     { id: "abyss",    name: "Abyss CRT",        note: "Waves + stars",    fx: ["waves", "stars", "crt"],   bg: "#020812", surface: "#06121f", card: "#0b1c2f", hover: "#122a44", accent: "#4cc9f0", ink: "#03141c", text: "#dff6ff", muted: "#6f9bb3", warm: "#f6bd60" },
     { id: "velvet",   name: "Velvet Eclipse",   note: "Shooting stars",   fx: ["meteors", "stars"],        bg: "#12060c", surface: "#1c0b14", card: "#2a1220", hover: "#3b1a2e", accent: "#e0457b", ink: "#2a0614", text: "#ffe3ec", muted: "#b0808f", warm: "#ffb08a" },
     { id: "storm",    name: "Storm Cloud",      note: "Waves + clouds",   fx: ["waves", "clouds"],         bg: "#0d1117", surface: "#151b24", card: "#1d2631", hover: "#27333f", accent: "#7aa2c7", ink: "#0a1520", text: "#e6edf3", muted: "#8795a5", warm: "#e3b341" },
-    { id: "zone",     name: "Zone Colors",      note: "Game's own water palette", fx: ["stars"],           bg: null }
+    { id: "zone",     name: "Zone Colors",      note: "Game's own water palette", fx: ["stars"],           bg: null },
+
+    /* --- 4 New Fly Fishing Island Themes + 3 Trophy Themes --- */
+    { id: "lantern",  name: "Koi Lantern",         note: "Floating lanterns",  fx: ["lanterns", "stars"],  bg: "#071412", surface: "#0d221e", card: "#13312c", hover: "#1a423b", accent: "#ff7849", ink: "#210b04", text: "#fff1e0", muted: "#8fb3a8", warm: "#ffc857" },
+    { id: "aurora",   name: "River Aurora",        note: "Aurora ribbons",     fx: ["aurora", "stars"],    bg: "#061118", surface: "#0c1d28", card: "#132c3b", hover: "#1b3d52", accent: "#4fffb0", ink: "#041c12", text: "#e6fff7", muted: "#7db3b8", warm: "#a78bfa" },
+    { id: "biolum",   name: "Bioluminescent Reef", note: "Glowing reef orbs",  fx: ["biolum", "waves"],    bg: "#030b17", surface: "#07162b", card: "#0d2342", hover: "#14335e", accent: "#00f5d4", ink: "#021a18", text: "#e0fffb", muted: "#76a9c4", warm: "#f72585" },
+    { id: "volcanic", name: "Abyssal Magma",       note: "Rising embers",      fx: ["embers"],             bg: "#130706", surface: "#210d0b", card: "#301410", hover: "#421c16", accent: "#ff5a1f", ink: "#210802", text: "#ffe8dc", muted: "#b88474", warm: "#ffb703" },
+    { id: "firework", name: "Firework Festival",   note: "Bursting fireworks", fx: ["fireworks", "stars"], bg: "#08081c", surface: "#111132", card: "#1b1b4a", hover: "#262666", accent: "#ff4d8d", ink: "#240310", text: "#fff0f7", muted: "#9a96cc", warm: "#ffd166" },
+    { id: "opal",     name: "Prismatic Opal",      note: "Iridescent shimmer", fx: ["opal", "sparkles"],   bg: "#0f1320", surface: "#181f33", card: "#232d47", hover: "#303d5e", accent: "#b8f2e6", ink: "#0c1824", text: "#f7f4ff", muted: "#a9b3d4", warm: "#f3c6ff" },
+    { id: "trippy",   name: "Trippy Kaleidoscope", note: "Psychedelic waves",  fx: ["trippy"],             bg: "#120421", surface: "#1e0836", card: "#2c0d4d", hover: "#3d1469", accent: "#d4ff00", ink: "#161a00", text: "#f6e8ff", muted: "#b98cd9", warm: "#ff3cf7" },
+
+    /* --- Cross-Game Pete's Pretzels Unlockable Themes --- */
+    { id: "emerald",         name: "Amazon Emerald",     note: "Fireflies",         fx: ["lanterns"],                bg: "#081612", surface: "#0e221c", card: "#142e26", hover: "#1c3f34", accent: "#2fd49b", ink: "#06140f", text: "#d5f5ea", muted: "#7ab5a2", warm: "#ffd23f" },
+    { id: "indigo",          name: "Royal Lye Indigo",   note: "Twilight aurora",   fx: ["aurora", "stars"],         bg: "#0e101d", surface: "#16192c", card: "#1e223b", hover: "#282e4f", accent: "#7c93ff", ink: "#0c0f1d", text: "#e2e6ff", muted: "#929ac7", warm: "#ffd23f" },
+    { id: "sahara",          name: "Sahara Gold",        note: "Golden dust",       fx: ["golddust", "clouds"],      bg: "#1c150c", surface: "#281e12", card: "#332617", hover: "#42311e", accent: "#f0b23a", ink: "#1c1409", text: "#faecd4", muted: "#c7ab7c", warm: "#ffc454" },
+    { id: "cyber",           name: "Neon Tokyo Cyber",   note: "CRT + meteors",     fx: ["crt", "stars", "meteors"], bg: "#0c0b18", surface: "#141226", card: "#1c1936", hover: "#26224a", accent: "#ff5ec4", ink: "#160914", text: "#f3e8ff", muted: "#a996cf", warm: "#42d4f5" },
+    { id: "coral",           name: "Coral Reef Teal",    note: "Reef waves",        fx: ["biolum", "waves"],         bg: "#09161a", surface: "#0f2228", card: "#152e36", hover: "#1e404b", accent: "#38d6e8", ink: "#061418", text: "#dcf6fa", muted: "#7eb6c2", warm: "#ffd23f" },
+    { id: "glacial",         name: "Glacial Cryo Frost", note: "Drifting snow",     fx: ["snow", "stars"],           bg: "#0b131c", surface: "#121e2b", card: "#18283a", hover: "#21364f", accent: "#7cc4fa", ink: "#08121c", text: "#e6f2ff", muted: "#8fb0d1", warm: "#b8ecff" },
+    { id: "gold-solid",      name: "Solid Gold UI",      note: "Gold shimmer",      fx: ["golddust", "sparkles"],    bg: "#1b1404", surface: "#281e06", card: "#362808", hover: "#47350b", accent: "#ffd23f", ink: "#1c1402", text: "#fff1b8", muted: "#d4b456", warm: "#ffe066" },
+    { id: "diamond-sparkly", name: "Diamond Sparkly",    note: "Diamond glints",    fx: ["sparkles", "stars"],       bg: "#08121c", surface: "#0e1f30", card: "#142b42", hover: "#1c3b59", accent: "#b8ecff", ink: "#06121c", text: "#f0faff", muted: "#9ec9e6", warm: "#ffffff" },
+    { id: "rgb-rainbow",     name: "Moving RGB Rainbow", note: "Spectrum waves",    fx: ["rainbow", "stars"],        bg: "#111018", surface: "#191724", card: "#221f30", hover: "#2e2a40", accent: "#ff5964", ink: "#120c14", text: "#f5f3ff", muted: "#b2a8cc", warm: "#ffd166" }
   ];
   const DEFAULT_THEME = "amber";
   const SITES = [
@@ -61,6 +82,15 @@
         `--border-subtle:${rgba(t.accent, 0.16)};--border-strong:${rgba(t.accent, 0.34)};` +
         `--hud-bg:${rgba(t.bg, 0.9)};--panel-bg:${rgba(t.surface, 0.86)};}\n`;
     }
+    css += `
+@keyframes toastyy-rgb-border{0%{border-color:#ff5964}25%{border-color:#ffd166}50%{border-color:#06d6a0}75%{border-color:#118ab2}100%{border-color:#b565f2}}
+@keyframes toastyy-opal-border{0%,100%{border-color:rgba(184,242,230,.48);box-shadow:0 0 14px rgba(184,242,230,.14)}50%{border-color:rgba(243,198,255,.58);box-shadow:0 0 18px rgba(243,198,255,.18)}}
+@keyframes toastyy-trippy-border{0%{border-color:#d4ff00}33%{border-color:#ff3cf7}66%{border-color:#00f5d4}100%{border-color:#d4ff00}}
+body[data-ui-theme="rgb-rainbow"] .row-panel,body[data-ui-theme="rgb-rainbow"] .modal-card{animation:toastyy-rgb-border 6s linear infinite}
+body[data-ui-theme="opal"] .row-panel,body[data-ui-theme="opal"] .modal-card{animation:toastyy-opal-border 4.5s ease-in-out infinite}
+body[data-ui-theme="trippy"] .row-panel,body[data-ui-theme="trippy"] .modal-card{animation:toastyy-trippy-border 4s linear infinite}
+body[data-ui-theme="diamond-sparkly"] .row-panel,body[data-ui-theme="diamond-sparkly"] .modal-card{box-shadow:0 0 16px rgba(184,236,255,.18)}
+`;
     return css;
   }
 
@@ -92,8 +122,12 @@
 `;
 
   /* ---------- animated background ---------- */
-  const FX = { canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null,
-               stars: [], meteors: [], clouds: [], nextMeteor: 2, w: 0, h: 0, dpr: 1 };
+  const FX = {
+    canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null,
+    stars: [], meteors: [], clouds: [], nextMeteor: 2,
+    particles: [], rockets: [], bursts: [], nextRocket: 0.6,
+    w: 0, h: 0, dpr: 1
+  };
 
   function isMobileDevice() {
     const ua = navigator.userAgent || "";
@@ -113,13 +147,18 @@
     if (document.body) document.body.dataset.fx = FX.mode;
   }
 
+  function clearFxArrays() {
+    FX.stars = []; FX.clouds = []; FX.meteors = [];
+    FX.particles = []; FX.rockets = []; FX.bursts = [];
+  }
+
   function resizeFx() {
     if (!FX.canvas) return;
-    if (FX.mode === "off") {
+    if (FX.mode === "off" || !FX.names.length) {
       FX.w = 0; FX.h = 0;
       if (FX.canvas.width !== 0) FX.canvas.width = 0;
       if (FX.canvas.height !== 0) FX.canvas.height = 0;
-      FX.stars = []; FX.clouds = []; FX.meteors = [];
+      clearFxArrays();
       return;
     }
     FX.dpr = FX.mode === "low" ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
@@ -138,10 +177,44 @@
     FX.clouds = [];
     for (let i = 0; i < (low ? 4 : 7); i++) FX.clouds.push({ x: Math.random() * FX.w, y: Math.random() * FX.h * 0.7, r: 120 + Math.random() * 160, v: 6 + Math.random() * 14, a: 0.04 + Math.random() * 0.04 });
     FX.meteors = [];
+    FX.rockets = [];
+    FX.bursts = [];
+    FX.nextRocket = 0.4;
+
+    const pCount = low ? 22 : 48;
+    FX.particles = [];
+    for (let i = 0; i < pCount; i++) {
+      FX.particles.push({
+        x: Math.random() * FX.w,
+        y: Math.random() * FX.h,
+        r: 2 + Math.random() * 6,
+        vy: 14 + Math.random() * 34,
+        vx: (Math.random() - 0.5) * 16,
+        p: Math.random() * 6.28,
+        s: 0.8 + Math.random() * 1.8,
+        hue: Math.random() * 360
+      });
+    }
+  }
+
+  function drawSparkleStar(ctx, x, y, size, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.quadraticCurveTo(size * 0.16, -size * 0.16, size, 0);
+    ctx.quadraticCurveTo(size * 0.16, size * 0.16, 0, size);
+    ctx.quadraticCurveTo(-size * 0.16, size * 0.16, -size, 0);
+    ctx.quadraticCurveTo(-size * 0.16, -size * 0.16, 0, -size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   function frame(ts) {
-    if (FX.mode === "off" || document.hidden) {
+    if (FX.mode === "off" || !FX.names.length || document.hidden) {
       FX.raf = 0;
       return;
     }
@@ -156,7 +229,91 @@
     ctx.clearRect(0, 0, FX.w, FX.h);
     const th = FX.theme;
     const accent = th && th.accent ? th.accent : "#9ad0ff";
+    const warm = th && th.warm ? th.warm : "#ffd166";
     const text = th && th.text ? th.text : "#ffffff";
+
+    if (FX.names.includes("aurora")) {
+      const bands = FX.mode === "low" ? 2 : 3;
+      const cols = [accent, warm, "#60a5fa"];
+      for (let b = 0; b < bands; b++) {
+        ctx.beginPath();
+        const y0 = FX.h * (0.14 + b * 0.11);
+        ctx.moveTo(0, y0);
+        for (let x = 0; x <= FX.w; x += 24) {
+          const y = y0 + Math.sin(x * 0.0045 + FX.t * (0.55 + b * 0.18) + b * 2) * 32
+                       + Math.cos(x * 0.009 - FX.t * 0.35 + b) * 14;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(FX.w, y0 + 170);
+        ctx.lineTo(0, y0 + 170);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(0, y0 - 20, 0, y0 + 160);
+        g.addColorStop(0, rgba(cols[b % cols.length], 0));
+        g.addColorStop(0.35, rgba(cols[b % cols.length], 0.13));
+        g.addColorStop(1, rgba(cols[b % cols.length], 0));
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+    }
+
+    if (FX.names.includes("opal")) {
+      const ribbons = FX.mode === "low" ? 3 : 5;
+      const pal = ["#b8f2e6", "#f3c6ff", "#ffd6a5", "#a0c4ff", "#fdffb6"];
+      for (let i = 0; i < ribbons; i++) {
+        const cx = FX.w * (0.18 + ((i * 0.21 + Math.sin(FX.t * 0.22 + i) * 0.08 + 1) % 0.8));
+        const cy = FX.h * (0.2 + ((i * 0.19 + Math.cos(FX.t * 0.18 + i * 1.4) * 0.1 + 1) % 0.7));
+        const rad = Math.max(FX.w, FX.h) * (0.22 + (i % 3) * 0.07);
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, rgba(pal[i % pal.length], 0.12));
+        g.addColorStop(0.5, rgba(pal[(i + 2) % pal.length], 0.05));
+        g.addColorStop(1, rgba(pal[i % pal.length], 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      }
+    }
+
+    if (FX.names.includes("trippy")) {
+      const cx = FX.w * 0.5;
+      const cy = FX.h * 0.45;
+      const maxR = Math.hypot(FX.w, FX.h) * 0.72;
+      const rings = FX.mode === "low" ? 6 : 11;
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < rings; i++) {
+        const prog = ((FX.t * 0.18 + i / rings) % 1);
+        const r = 24 + prog * maxR;
+        const hue = (FX.t * 48 + i * 34) % 360;
+        ctx.beginPath();
+        const steps = FX.mode === "low" ? 36 : 64;
+        for (let a = 0; a <= steps; a++) {
+          const ang = (a / steps) * Math.PI * 2;
+          const wobble = Math.sin(ang * 5 + FX.t * 1.9 * (i % 2 ? 1 : -1) + i) * (10 + prog * 18);
+          const px = cx + Math.cos(ang) * (r + wobble);
+          const py = cy + Math.sin(ang) * (r + wobble);
+          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 95%, 62%, ${(0.18 * (1 - prog * 0.65)).toFixed(3)})`;
+        ctx.stroke();
+      }
+    }
+
+    if (FX.names.includes("rainbow")) {
+      const bands = FX.mode === "low" ? 3 : 5;
+      for (let i = 0; i < bands; i++) {
+        const base = FX.h * (0.2 + i * 0.16);
+        const hue = (FX.t * 36 + i * 62) % 360;
+        ctx.beginPath();
+        ctx.moveTo(0, base);
+        for (let x = 0; x <= FX.w; x += 24) {
+          ctx.lineTo(x, base + Math.sin(x * 0.006 + FX.t * (0.9 + i * 0.15) + i) * 24);
+        }
+        ctx.lineTo(FX.w, base + 70);
+        ctx.lineTo(0, base + 70);
+        ctx.closePath();
+        ctx.fillStyle = `hsla(${hue.toFixed(0)}, 92%, 60%, 0.075)`;
+        ctx.fill();
+      }
+    }
 
     if (FX.names.includes("clouds")) {
       for (const c of FX.clouds) {
@@ -169,6 +326,7 @@
         ctx.fillRect(c.x - c.r, c.y - c.r, c.r * 2, c.r * 2);
       }
     }
+
     if (FX.names.includes("stars")) {
       ctx.fillStyle = text;
       for (const s of FX.stars) {
@@ -177,6 +335,7 @@
       }
       ctx.globalAlpha = 1;
     }
+
     if (FX.names.includes("waves")) {
       for (let i = 0; i < 3; i++) {
         const base = FX.h * (0.78 + i * 0.07);
@@ -193,6 +352,146 @@
         ctx.fill();
       }
     }
+
+    if (FX.names.includes("lanterns")) {
+      for (const p of FX.particles) {
+        p.y -= p.vy * 0.45 * dt;
+        const swayX = p.x + Math.sin(FX.t * p.s + p.p) * 18;
+        if (p.y < -30) { p.y = FX.h + 25; p.x = Math.random() * FX.w; }
+        const rad = p.r * 2.6;
+        const pulse = 0.55 + 0.45 * Math.sin(FX.t * p.s * 1.4 + p.p);
+        const g = ctx.createRadialGradient(swayX, p.y, 0, swayX, p.y, rad);
+        g.addColorStop(0, rgba(warm, 0.42 * pulse));
+        g.addColorStop(0.45, rgba(accent, 0.2 * pulse));
+        g.addColorStop(1, rgba(accent, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(swayX - rad, p.y - rad, rad * 2, rad * 2);
+      }
+    }
+
+    if (FX.names.includes("biolum")) {
+      for (let idx = 0; idx < FX.particles.length; idx++) {
+        const p = FX.particles[idx];
+        p.y -= p.vy * 0.55 * dt;
+        const bx = p.x + Math.sin(FX.t * p.s + p.p) * 22;
+        if (p.y < -25) { p.y = FX.h + 20; p.x = Math.random() * FX.w; }
+        const col = idx % 3 === 0 ? warm : accent;
+        const pulse = 0.45 + 0.55 * Math.sin(FX.t * p.s * 1.7 + p.p);
+        const rad = p.r * 2.4;
+        const g = ctx.createRadialGradient(bx, p.y, 0, bx, p.y, rad);
+        g.addColorStop(0, rgba(col, 0.36 * pulse));
+        g.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(bx - rad, p.y - rad, rad * 2, rad * 2);
+      }
+    }
+
+    if (FX.names.includes("embers")) {
+      for (let idx = 0; idx < FX.particles.length; idx++) {
+        const p = FX.particles[idx];
+        p.y -= p.vy * 1.15 * dt;
+        p.x += (p.vx + Math.sin(FX.t * 2.2 + p.p) * 14) * dt;
+        if (p.y < -15) { p.y = FX.h + 10; p.x = Math.random() * FX.w; }
+        if (p.x < -10) p.x = FX.w + 10;
+        if (p.x > FX.w + 10) p.x = -10;
+        const flicker = 0.4 + 0.6 * Math.abs(Math.sin(FX.t * 4.5 + p.p));
+        const col = idx % 2 === 0 ? accent : warm;
+        const rad = Math.max(2, p.r * 1.4);
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 2);
+        g.addColorStop(0, rgba(col, 0.65 * flicker));
+        g.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(p.x - rad * 2, p.y - rad * 2, rad * 4, rad * 4);
+      }
+    }
+
+    if (FX.names.includes("golddust")) {
+      for (const p of FX.particles) {
+        p.y -= p.vy * 0.35 * dt;
+        p.x += Math.sin(FX.t * p.s + p.p) * 8 * dt;
+        if (p.y < -10) { p.y = FX.h + 10; p.x = Math.random() * FX.w; }
+        const a = 0.18 + 0.52 * (0.5 + 0.5 * Math.sin(FX.t * p.s * 2 + p.p));
+        ctx.fillStyle = rgba(warm, a);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.2, p.r * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (FX.names.includes("snow")) {
+      for (const p of FX.particles) {
+        p.y += p.vy * 0.75 * dt;
+        p.x += Math.sin(FX.t * p.s + p.p) * 16 * dt;
+        if (p.y > FX.h + 12) { p.y = -10; p.x = Math.random() * FX.w; }
+        ctx.fillStyle = rgba(text, 0.35);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.1, p.r * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (FX.names.includes("sparkles")) {
+      const count = FX.mode === "low" ? 14 : 26;
+      for (let i = 0; i < Math.min(count, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        const tw = Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.6 + p.s) + p.p), 4);
+        if (tw > 0.12) {
+          drawSparkleStar(ctx, p.x, p.y, 4 + p.r * 1.1, i % 2 === 0 ? "#ffffff" : accent, tw * 0.72);
+        }
+      }
+    }
+
+    if (FX.names.includes("fireworks")) {
+      FX.nextRocket -= dt;
+      if (FX.nextRocket <= 0 && FX.rockets.length < (FX.mode === "low" ? 2 : 3)) {
+        FX.nextRocket = FX.mode === "low" ? 1.8 + Math.random() * 1.4 : 0.95 + Math.random() * 1.1;
+        const palette = ["#ff4d8d", "#ffd166", "#00f5d4", "#a78bfa", "#ff7849", "#6ee79c"];
+        FX.rockets.push({
+          x: FX.w * (0.14 + Math.random() * 0.72),
+          y: FX.h + 10,
+          ty: FX.h * (0.14 + Math.random() * 0.36),
+          vy: -(320 + Math.random() * 140),
+          vx: (Math.random() - 0.5) * 45,
+          color: palette[Math.floor(Math.random() * palette.length)]
+        });
+      }
+      for (let i = FX.rockets.length - 1; i >= 0; i--) {
+        const r = FX.rockets[i];
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        ctx.fillStyle = rgba(r.color, 0.85);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (r.y <= r.ty) {
+          const sparks = FX.mode === "low" ? 12 : 20;
+          for (let k = 0; k < sparks; k++) {
+            const ang = (Math.PI * 2 * k) / sparks + (Math.random() - 0.5) * 0.25;
+            const spd = 65 + Math.random() * 115;
+            FX.bursts.push({
+              x: r.x, y: r.y,
+              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+              life: 1, decay: 0.7 + Math.random() * 0.45, color: r.color
+            });
+          }
+          FX.rockets.splice(i, 1);
+        }
+      }
+      for (let i = FX.bursts.length - 1; i >= 0; i--) {
+        const b = FX.bursts[i];
+        b.vx *= 0.985;
+        b.vy = b.vy * 0.985 + 68 * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= b.decay * dt;
+        if (b.life <= 0) { FX.bursts.splice(i, 1); continue; }
+        ctx.fillStyle = rgba(b.color, Math.max(0, b.life * 0.85));
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 1.8 * b.life + 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     if (FX.names.includes("meteors") && FX.mode === "full") {
       FX.nextMeteor -= dt;
       if (FX.nextMeteor <= 0 && FX.meteors.length < 3) {
@@ -222,7 +521,7 @@
     FX.raf = 0;
     syncDomFx();
     if (!FX.canvas) return;
-    const visible = FX.mode !== "off";
+    const visible = FX.mode !== "off" && FX.names.length > 0;
     FX.canvas.style.display = visible ? "block" : "none";
     const crt = document.querySelector(".toastyy-crt");
     if (crt) crt.style.display = FX.mode === "full" && FX.names.includes("crt") ? "block" : "none";
@@ -234,9 +533,7 @@
       FX.canvas.height = 0;
       FX.w = 0;
       FX.h = 0;
-      FX.stars = [];
-      FX.clouds = [];
-      FX.meteors = [];
+      clearFxArrays();
       return;
     }
     if (!FX.canvas.width || !FX.canvas.height || FX.w !== window.innerWidth || FX.h !== window.innerHeight) {
@@ -288,6 +585,12 @@
       FX.names = t.fx || [];
       startFx();
     },
+    setBgOnly(id) {
+      const t = id ? THEMES.find((x) => x.id === id) : null;
+      FX.theme = t || null;
+      FX.names = t && Array.isArray(t.fx) ? t.fx : [];
+      startFx();
+    },
     getDefaultFx() {
       if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
       return isMobileDevice() ? "off" : "full";
@@ -319,6 +622,7 @@
       if (mountFxCanvas && !document.getElementById("toastyy-fx")) {
         FX.canvas = document.createElement("canvas");
         FX.canvas.id = "toastyy-fx";
+        if (opts.fxZIndex !== undefined) FX.canvas.style.zIndex = String(opts.fxZIndex);
         FX.ctx = FX.canvas.getContext("2d");
         document.body.insertBefore(FX.canvas, document.body.firstChild);
         const crt = document.createElement("div");
@@ -332,9 +636,9 @@
         window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
         document.addEventListener("visibilitychange", () => {
           if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
-          else if (FX.mode !== "off" && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
+          else if (FX.mode !== "off" && FX.names.length && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
         });
-        if (FX.mode !== "off") resizeFx();
+        if (FX.mode !== "off" && FX.names.length) resizeFx();
         else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
       }
 

@@ -1,5 +1,72 @@
 /* company.js — Fishing company identity: name + emblem setup, company menu, UI themes, cloud account sync */
 
+const CROSSGAME_THEMES_CACHE_KEY = "flyfishing_crossgame_themes_v1";
+const PRETZELS_TOTAL_ACHIEVEMENTS = 28;
+
+const THEME_UNLOCK_RULES = {
+  // Starter themes (Home Pier)
+  amber:    { group: "starter", order: 1 },
+  zone:     { group: "starter", order: 2 },
+  phosphor: { group: "starter", order: 3 },
+  cloud:    { group: "starter", order: 4 },
+
+  // Fly Fishing island / zone unlocks
+  frost:    { group: "zone", zone: "lake",  order: 10 },
+  tide:     { group: "zone", zone: "lake",  order: 11 },
+  lantern:  { group: "zone", zone: "lake",  order: 12 },
+  velvet:   { group: "zone", zone: "river", order: 20 },
+  storm:    { group: "zone", zone: "river", order: 21 },
+  aurora:   { group: "zone", zone: "river", order: 22 },
+  synth:    { group: "zone", zone: "coast", order: 30 },
+  biolum:   { group: "zone", zone: "coast", order: 31 },
+  meteors:  { group: "zone", zone: "ocean", order: 40 },
+  abyss:    { group: "zone", zone: "ocean", order: 41 },
+  volcanic: { group: "zone", zone: "ocean", order: 42 },
+
+  // Fly Fishing trophy unlocks
+  firework: { group: "trophy", trophy: "prestige",      label: "Prestige once (1+ Pearl)", order: 50 },
+  opal:     { group: "trophy", trophy: "shinies_3",     label: "Catch 3 Shiny fish",       order: 51 },
+  trippy:   { group: "trophy", trophy: "book_complete", label: "100% Collection Book",     order: 52 },
+
+  // Cross-game Pete's Pretzels account unlocks
+  emerald:           { group: "pretzels", minContinent: 1, label: "Pete's Pretzels: South America",   order: 60 },
+  indigo:            { group: "pretzels", minContinent: 2, label: "Pete's Pretzels: Europe",          order: 61 },
+  sahara:            { group: "pretzels", minContinent: 3, label: "Pete's Pretzels: Africa",          order: 62 },
+  cyber:             { group: "pretzels", minContinent: 4, label: "Pete's Pretzels: Asia",            order: 63 },
+  coral:             { group: "pretzels", minContinent: 5, label: "Pete's Pretzels: Oceania",         order: 64 },
+  glacial:           { group: "pretzels", minContinent: 6, label: "Pete's Pretzels: Antarctica",      order: 65 },
+  "gold-solid":      { group: "pretzels", requiresGoldUi: true, minContinent: 7, label: "Pete's Pretzels: Final World",      order: 66 },
+  "diamond-sparkly": { group: "pretzels", requiresSubHourWin: true,              label: "Pete's Pretzels: Win in < 1h",      order: 67 },
+  "rgb-rainbow":     { group: "pretzels", requiresAllAchievements: true,         label: "Pete's Pretzels: All Achievements", order: 68 }
+};
+
+function computePretzelsUnlockedThemeIds(saveObj) {
+  if (!saveObj || typeof saveObj !== "object") return [];
+  const currentIdx = Number(saveObj.continentIndex) || 0;
+  const highestIdx = Number(saveObj.highestContinentReached) || 0;
+  const highestTier = Math.max(currentIdx, highestIdx);
+  const hasGoldUi = Boolean(saveObj.goldUiUnlocked);
+  const bestSecs = Number(saveObj.bestRunSeconds) || 0;
+  const hasSubHourWin = (Boolean(saveObj.completedFullRun) || hasGoldUi) && bestSecs > 0 && bestSecs <= 3600;
+  const achCount = Array.isArray(saveObj.unlockedAchievements) ? saveObj.unlockedAchievements.length : 0;
+  const hasAllAch = achCount >= PRETZELS_TOTAL_ACHIEVEMENTS;
+
+  const unlocked = [];
+  for (const [id, rule] of Object.entries(THEME_UNLOCK_RULES)) {
+    if (rule.group !== "pretzels") continue;
+    if (rule.requiresAllAchievements) {
+      if (hasAllAch) unlocked.push(id);
+    } else if (rule.requiresSubHourWin) {
+      if (hasSubHourWin) unlocked.push(id);
+    } else if (rule.requiresGoldUi) {
+      if (hasGoldUi || highestTier >= (rule.minContinent || 7)) unlocked.push(id);
+    } else if (typeof rule.minContinent === "number" && highestTier >= rule.minContinent) {
+      unlocked.push(id);
+    }
+  }
+  return unlocked;
+}
+
 function validateCompanyName(raw) {
   const name = String(raw || "").replace(/\s+/g, " ").trim();
   if (name.length < 3) return { ok: false, name, error: "At least 3 characters." };
@@ -37,6 +104,9 @@ class CompanyUI {
     this.editor = null;
     this.mode = "first";
     this._syncingCloud = false;
+    this.pretzelsUnlocked = new Set();
+    this._knownTrophies = new Set();
+    this._loadLocalCrossGameUnlocks();
   }
 
   $(id) { return document.getElementById(id); }
@@ -56,9 +126,23 @@ class CompanyUI {
     this.nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !this.saveBtn.disabled) this.saveSetup(); });
     this.saveBtn.addEventListener("click", () => this.saveSetup());
 
-    this.renderThemeGrid();
+    this.themeSelect = this.$("company-theme-select");
+    if (this.themeSelect) {
+      this.themeSelect.addEventListener("change", () => {
+        const picked = this.themeSelect.value;
+        if (!this.isThemeUnlocked(picked)) {
+          this.renderThemeDropdown();
+          return;
+        }
+        ToastyyFX.setTheme(picked);
+        this.renderThemeDropdown();
+      });
+    }
+
+    this.seedKnownTrophies();
     this.applyTheme();
-    window.addEventListener("toastyy-fx-change", () => this.renderThemeGrid());
+    this.renderThemeDropdown();
+    window.addEventListener("toastyy-fx-change", () => this.renderThemeDropdown());
     this.updateHud();
     this.ensureSetup();
     this.initCloudSync();
@@ -74,6 +158,8 @@ class CompanyUI {
     this.renderAccount();
     if (existingUser) {
       await this.syncWithCloud({ silent: true });
+    } else {
+      this.clearCrossGameUnlocks();
     }
   }
 
@@ -87,6 +173,8 @@ class CompanyUI {
 
     this._syncingCloud = true;
     try {
+      await this.refreshCrossGameUnlocks();
+
       let cloudSave = null;
       if (!forcePush) {
         const res = await CloudSave.loadFromCloud();
@@ -121,13 +209,23 @@ class CompanyUI {
           this.game.syncOptionsInputs();
           this.game.castDial.markDirty();
           this.game.renderAll();
+          this.seedKnownTrophies();
           this.updateHud();
+          this.applyTheme();
+          this.renderThemeDropdown();
           if (this.company.name) this.closeSetup();
           this.renderAccount();
 
           const name = this.company.name || "your account";
           const offlineNote = offlineCatches > 0 ? ` (+${offlineCatches} offline catches)` : "";
           this.game.showToast(`Cloud save loaded for ${name}${offlineNote}!`);
+          if (window.FishingLeaderboard) {
+            if (this.menuModal && !this.menuModal.classList.contains("hidden")) {
+              window.FishingLeaderboard.refresh({ pushFirst: true });
+            } else {
+              window.FishingLeaderboard.push(true);
+            }
+          }
           return { ok: true, action: "loaded", message: `Loaded cloud save for ${name}.` };
         }
       }
@@ -141,6 +239,13 @@ class CompanyUI {
           return { ok: false, message: msg };
         }
         if (!silent) this.game.showToast("Saved to cloud!");
+        if (window.FishingLeaderboard) {
+          if (this.menuModal && !this.menuModal.classList.contains("hidden")) {
+            window.FishingLeaderboard.refresh({ pushFirst: true });
+          } else {
+            window.FishingLeaderboard.push(true);
+          }
+        }
         return { ok: true, action: "uploaded", message: "Synced with cloud!" };
       }
 
@@ -223,6 +328,7 @@ class CompanyUI {
     const first = this.mode === "first";
     GameState.company = { name: v.name, emblem: this.editor.getEmblem() };
     saveGameToLocal(true, true);
+    if (window.FishingLeaderboard) window.FishingLeaderboard.push(true);
     this.updateHud();
     this.closeSetup();
     this.game.showToast(first ? `Welcome aboard, ${v.name}!` : "Company updated.");
@@ -246,50 +352,247 @@ class CompanyUI {
     const earn = Math.floor(GameState.totalCaughtRun / 25);
     this.$("btn-prestige-reset").textContent = earn > 0 ? `Prestige for +${earn} Pearls` : "Prestige (catch 25+ fish first)";
 
-    this.renderThemeGrid();
+    this.renderThemeDropdown();
     this.renderAccount();
     this.menuModal.classList.remove("hidden");
+    if (window.FishingLeaderboard) {
+      window.FishingLeaderboard.refresh({ pushFirst: true });
+    }
   }
 
   closeMenu() {
     this.menuModal.classList.add("hidden");
   }
 
-  /* ---------- themes (shared with toastyy.art via toastyy-fx.js) ---------- */
+  /* ---------- themes (dropdown + island/trophy/cross-game unlocks via toastyy-fx.js) ---------- */
 
-  applyTheme() {
-    ToastyyFX.setTheme(ToastyyFX.getTheme(), { persist: false });
+  _readLocalPretzelsUnlocked() {
+    const ids = [];
+    try {
+      const raw = localStorage.getItem("petes_pretzels_save_v5");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        ids.push(...computePretzelsUnlockedThemeIds(parsed));
+      }
+    } catch (_) { /* ignore */ }
+    return ids;
   }
 
-  renderThemeGrid() {
-    const grid = this.$("theme-grid");
-    if (!grid) return;
-    grid.innerHTML = "";
-    const current = ToastyyFX.getTheme();
-    for (const t of ToastyyFX.THEMES) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "theme-tile" + (t.id === current ? " is-active" : "");
-      const dots = document.createElement("span");
-      dots.className = "theme-dots";
-      const colors = t.bg ? [t.bg, t.card, t.accent] : ["#7bd389", "#63b3ed", "#f4a261"];
-      for (const col of colors) {
-        const d = document.createElement("i");
-        d.style.background = col;
-        dots.appendChild(d);
+  _loadLocalCrossGameUnlocks() {
+    const next = new Set(this._readLocalPretzelsUnlocked());
+    try {
+      const cached = localStorage.getItem(CROSSGAME_THEMES_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && Array.isArray(parsed.themes)) {
+          for (const id of parsed.themes) {
+            if (typeof id === "string") next.add(id);
+          }
+        }
       }
-      const name = document.createElement("span");
-      name.className = "theme-name";
-      name.textContent = t.name;
-      const note = document.createElement("span");
-      note.className = "theme-note";
-      note.textContent = t.note;
-      b.append(dots, name, note);
-      b.addEventListener("click", () => {
-        ToastyyFX.setTheme(t.id);
-        this.renderThemeGrid();
-      });
-      grid.appendChild(b);
+    } catch (_) { /* ignore */ }
+    this.pretzelsUnlocked = next;
+  }
+
+  clearCrossGameUnlocks() {
+    try { localStorage.removeItem(CROSSGAME_THEMES_CACHE_KEY); } catch (_) { /* ignore */ }
+    this.pretzelsUnlocked = new Set(this._readLocalPretzelsUnlocked());
+    this.applyTheme();
+    this.renderThemeDropdown();
+  }
+
+  async refreshCrossGameUnlocks() {
+    const next = new Set(this._readLocalPretzelsUnlocked());
+    if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.loadPretzelsSave === "function") {
+      const res = await CloudSave.loadPretzelsSave();
+      if (res && res.ok && res.data) {
+        for (const id of computePretzelsUnlockedThemeIds(res.data)) {
+          next.add(id);
+        }
+      }
+      try {
+        localStorage.setItem(CROSSGAME_THEMES_CACHE_KEY, JSON.stringify({
+          userId: CloudSave.user.id,
+          themes: Array.from(next),
+          updatedAt: Date.now()
+        }));
+      } catch (_) { /* ignore */ }
+    }
+    const prevKey = Array.from(this.pretzelsUnlocked).sort().join(",");
+    const nextKey = Array.from(next).sort().join(",");
+    this.pretzelsUnlocked = next;
+    if (nextKey !== prevKey) {
+      this.applyTheme();
+    }
+    this.renderThemeDropdown();
+  }
+
+  getThemeRule(themeId) {
+    return Object.prototype.hasOwnProperty.call(THEME_UNLOCK_RULES, themeId)
+      ? THEME_UNLOCK_RULES[themeId]
+      : { group: "starter", order: 99 };
+  }
+
+  getTotalShinyCount() {
+    if (!GameState || !GameState.book) return 0;
+    let total = 0;
+    for (const entry of Object.values(GameState.book)) {
+      total += Math.max(0, Number(entry && entry.shinyCount) || 0);
+    }
+    return total;
+  }
+
+  isBookComplete() {
+    if (typeof FISH_SPECIES === "undefined" || !Array.isArray(FISH_SPECIES) || !FISH_SPECIES.length) return false;
+    if (!GameState || !GameState.book) return false;
+    return FISH_SPECIES.every((f) => (GameState.book[f.id] && GameState.book[f.id].caughtCount > 0));
+  }
+
+  isTrophyUnlocked(trophyId) {
+    if (trophyId === "prestige") return (Number(GameState.pearls) || 0) >= 1;
+    if (trophyId === "shinies_3") return this.getTotalShinyCount() >= 3;
+    if (trophyId === "book_complete") return this.isBookComplete();
+    return false;
+  }
+
+  seedKnownTrophies() {
+    this._knownTrophies = new Set();
+    for (const [id, rule] of Object.entries(THEME_UNLOCK_RULES)) {
+      if (rule.group === "trophy" && this.isTrophyUnlocked(rule.trophy)) {
+        this._knownTrophies.add(id);
+      }
+    }
+  }
+
+  checkNewTrophyThemes() {
+    if (!window.ToastyyFX) return;
+    let unlockedAny = false;
+    for (const [id, rule] of Object.entries(THEME_UNLOCK_RULES)) {
+      if (rule.group !== "trophy") continue;
+      if (!this._knownTrophies.has(id) && this.isTrophyUnlocked(rule.trophy)) {
+        this._knownTrophies.add(id);
+        unlockedAny = true;
+        const t = ToastyyFX.THEMES.find((x) => x.id === id);
+        if (this.game && typeof this.game.showToast === "function") {
+          this.game.showToast(`Theme unlocked: ${t ? t.name : id}!`);
+        }
+      }
+    }
+    if (unlockedAny) this.renderThemeDropdown();
+  }
+
+  isThemeUnlocked(themeId) {
+    const rule = this.getThemeRule(themeId);
+    if (rule.group === "starter") return true;
+    if (rule.group === "zone") {
+      const reqZone = rule.zone;
+      const unlocked = Array.isArray(GameState.unlockedZones) ? GameState.unlockedZones : [];
+      const discovered = Array.isArray(GameState.discoveredZones) ? GameState.discoveredZones : [];
+      if (unlocked.includes(reqZone) || discovered.includes(reqZone)) return true;
+      const zone = typeof getZoneById === "function" ? getZoneById(reqZone) : null;
+      if (zone && typeof getCurrentBoatTier === "function" && getCurrentBoatTier() >= zone.requiredBoatTier) {
+        return true;
+      }
+      return false;
+    }
+    if (rule.group === "trophy") {
+      return this.isTrophyUnlocked(rule.trophy);
+    }
+    if (rule.group === "pretzels") {
+      return this.pretzelsUnlocked.has(themeId);
+    }
+    return false;
+  }
+
+  getThemeLockLabel(themeId) {
+    const rule = this.getThemeRule(themeId);
+    if (rule.group === "zone") {
+      const zone = rule.zone && typeof getZoneById === "function" ? getZoneById(rule.zone) : null;
+      return `Unlock ${zone ? zone.name : rule.zone}`;
+    }
+    if (rule.group === "trophy") {
+      return rule.label || "Trophy Unlock";
+    }
+    if (rule.group === "pretzels") {
+      return rule.label || "Pete's Pretzels Unlock";
+    }
+    return "Locked";
+  }
+
+  applyTheme() {
+    const desired = ToastyyFX.getTheme();
+    const safeId = this.isThemeUnlocked(desired) ? desired : "amber";
+    ToastyyFX.setTheme(safeId, { persist: false });
+  }
+
+  renderThemeDropdown() {
+    const select = this.$("company-theme-select");
+    if (!select || !window.ToastyyFX) return;
+    const current = ToastyyFX.getTheme();
+    const effective = this.isThemeUnlocked(current) ? current : "amber";
+    if (effective !== current) {
+      ToastyyFX.setTheme(effective, { persist: false });
+    }
+
+    select.innerHTML = "";
+    const groups = [
+      { id: "starter",  label: "Starter Themes" },
+      { id: "zone",     label: "Fly Fishing Waters" },
+      { id: "trophy",   label: "Fly Fishing Trophies" },
+      { id: "pretzels", label: "Pete's Pretzels Unlocks" }
+    ];
+
+    const signedIn = Boolean(typeof CloudSave !== "undefined" && CloudSave.user);
+    let unlockedCount = 0;
+
+    for (const grp of groups) {
+      const items = ToastyyFX.THEMES
+        .filter((t) => this.getThemeRule(t.id).group === grp.id)
+        .sort((a, b) => (this.getThemeRule(a.id).order || 99) - (this.getThemeRule(b.id).order || 99));
+      if (!items.length) continue;
+
+      const optgroup = document.createElement("optgroup");
+      optgroup.label = grp.id === "pretzels" && !signedIn
+        ? `${grp.label} (Sign in to sync)`
+        : grp.label;
+
+      for (const t of items) {
+        const unlocked = this.isThemeUnlocked(t.id);
+        if (unlocked) unlockedCount += 1;
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.disabled = !unlocked;
+        if (unlocked) {
+          opt.textContent = t.note ? `${t.name} (${t.note})` : t.name;
+        } else {
+          opt.textContent = `🔒 ${t.name} — ${this.getThemeLockLabel(t.id)}`;
+        }
+        optgroup.appendChild(opt);
+      }
+      select.appendChild(optgroup);
+    }
+    select.value = effective;
+
+    const pill = this.$("theme-unlock-pill");
+    if (pill) pill.textContent = `${unlockedCount} / ${ToastyyFX.THEMES.length} Unlocked`;
+
+    const hint = this.$("theme-unlock-hint");
+    if (hint) {
+      hint.textContent = signedIn
+        ? "Unlock themes via deeper waters, trophies, and your synced Pete's Pretzels progress."
+        : "Unlock themes via deeper waters, trophies, or sign in above to sync Pete's Pretzels unlocks.";
+    }
+
+    const dots = this.$("theme-preview-dots");
+    if (dots) {
+      dots.innerHTML = "";
+      const activeObj = ToastyyFX.THEMES.find((t) => t.id === effective) || ToastyyFX.THEMES[0];
+      const colors = activeObj && activeObj.bg ? [activeObj.bg, activeObj.card, activeObj.accent] : ["#7bd389", "#63b3ed", "#f4a261"];
+      for (const col of colors) {
+        const i = document.createElement("i");
+        i.style.background = col;
+        dots.appendChild(i);
+      }
     }
   }
 
@@ -352,6 +655,10 @@ class CompanyUI {
       outBtn.addEventListener("click", async () => {
         outBtn.disabled = true;
         await cloud.signOut();
+        this.clearCrossGameUnlocks();
+        if (window.FishingLeaderboard && this.menuModal && !this.menuModal.classList.contains("hidden")) {
+          window.FishingLeaderboard.refresh({ pushFirst: false });
+        }
         this.game.showToast("Signed out of cloud save.");
       });
 

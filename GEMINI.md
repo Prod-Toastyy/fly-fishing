@@ -1,6 +1,23 @@
 # GEMINI.md — Fly Fishing (`fly-fishing-main`)
 
-Static vanilla HTML/CSS/JS idle & cast fishing game ("Fly Fishing — Cozy Idle & Cast", part of `toastyy.art`). No bundler, package manager, or build step; all scripts run in global browser scope.
+Static vanilla HTML/CSS/JS idle & cast fishing game ("Fly Fishing — Cozy Idle & Cast"), a `toastyy.art` game. No bundler, package manager, or build step; all scripts run in global browser scope. Live at `fishing.toastyy.art`.
+
+> **Doc status:** Verified against the codebase.
+
+---
+
+## 0. Leaderboard & Company Menu Status
+
+Front-end wiring is **DONE**:
+- `leaderboard.js` is embedded directly inside `#modal-company` (no floating button) and displays the **Top 10** anglers (`Earnings` / `Caught` tabs + manual refresh).
+- Reuses `CloudSave.client` from `supabase.js` (no second client), reads top-level `GameState`, and computes `collection_pct` from `GameState.book` / `FISH_SPECIES`.
+- `state.js` tracks `lifetimeEarnings`, `bestCatchValue`, and `discoveredZones` (all preserved across prestige).
+- `main.js` adds sold cash in `sellCooler()` and both auto-sell paths (active catch + passive net), and pushes on sell/prestige.
+- `company.js` uses a grouped **Theme dropdown** (`#company-theme-select`) matching Pete's Pretzels with 27 themes across 4 groups (`THEME_UNLOCK_RULES`): 4 starters, 11 island/zone unlocks (`lake`, `river`, `coast`, `ocean` including `lantern`, `aurora`, `biolum`, `volcanic`), 3 Fly Fishing trophies (`firework`, `opal`, `trippy`), and 9 cross-game Pete's Pretzels unlocks synced via `CloudSave.loadPretzelsSave()` (`player_saves` on shared project `eefwqgonvdcvtghnaacr`), plus refreshes the embedded Top 10 leaderboard on open/sync/logout.
+
+**Database permissions check (`eefwqgonvdcvtghnaacr`):**
+- `supabase.js` connects to the **shared** Pete's Pretzels + Fly Fishing Supabase project (`eefwqgonvdcvtghnaacr`), NOT `jeoqaajrwfhbnraeuvov`.
+- Because `public.fishing_leaderboard` uses `security_invoker = true`, `anon` and `authenticated` MUST have table-level `GRANT SELECT` on `public.fishing_profiles` (plus `INSERT, UPDATE, DELETE` for `authenticated`), otherwise queries fail with `permission denied for table fishing_profiles`.
 
 ---
 
@@ -8,152 +25,72 @@ Static vanilla HTML/CSS/JS idle & cast fishing game ("Fly Fishing — Cozy Idle 
 
 ```text
 fly-fishing-main/
-├── index.html                 # App shell, HUD, canvases, modals, inline deck CSS & Toastyy Beats player script
-├── style.css                  # Base layout, 6 zone theme classes, HUD/scene/store/modal/emblem styles, CRT accents
-├── toastyy-fx.js              # Global ToastyyFX theme engine (11 themes), animated FX canvas, CRT overlay, top nav bar
-├── zones.js                   # BOAT_TIERS (5 tiers) & FISHING_ZONES (5 zones + ambient track lists)
-├── art.js                     # Image prober (findArtUrl/getArtUrlSync) for img/<folder>/<id>.<ext> (currently uncalled)
-├── fish-data.js               # RARITY_CONFIG (4), FISH_SPECIES (25), catch RNG/value calc, procedural SVG fish renderer
-├── state.js                   # GameState, catalogs (poles/baits/docks/nets/research), localStorage save/load, offline progress
-├── audio.js                   # SoundManager (global `sound`): zone BGM player, SFX file prober, Web Audio synth fallbacks
-├── water.js                   # WaterScene: WebGL water/sky shader (+2D fallback), vector boats/scenery, rod/line/fish animations
-├── cast.js                    # CastDial: half-circle timing meter & CAST_BANDS evaluation
-├── emblem.js                  # 20 Path2D shapes, emblem JSON sanitizer/renderer, interactive EmblemEditor canvas
-├── company.js                 # CompanyUI (name/emblem setup, company menu, theme picker) & AccountManager (Supabase auth)
-├── book.js                    # CollectionBookUI: #modal-book species grid, zone tabs, silhouettes, HUD % pill
-├── main.js                    # FlyFishingGame: main RAF loop, fishing phase state machine, shop/research/travel/prestige/autosave
-├── toastyy-deck.js            # Unloaded alternate/legacy Toastyy Beats player script (not included in index.html)
-├── icon-192.png               # App icon (not linked in index.html)
-├── icon-512.png               # App icon (not linked in index.html)
-├── audio/
-│   └── sfx/
-│       └── README.txt         # Documents optional drop-in SFX overrides (no audio files present)
-├── img/
-│   ├── README.txt             # Documents drop-in PNG specs for fish/bait/boats
-│   ├── bait/                  # 5 PNGs: bait_bread.png, bait_cheese.png, bait_cricket.png, bait_minnow.png, bait_worm.png
-│   └── gear/                  # 5 JPGs: deckhand_crew.jpg, green_band_tune.jpg, lure_craft.jpg, needle_tempo.jpg, wire_trap.jpg
-└── music/                     # 27 MP3 files (10 zone ambient tracks + 17 Toastyy Beats tracks)
+├── index.html          # App shell, HUD, canvases, modals
+├── style.css           # Base layout, 6 zone theme classes, HUD/scene/store/modal/emblem styles
+├── toastyy-fx.js       # Shared (identical across all 3 repos): theme engine, FX canvas, CRT overlay, unified top menu bar + music player mount
+├── music-deck.js       # Shared, self-contained Toastyy Beats / Ambient deck (replaces old inline deck and legacy toastyy-deck.js)
+├── zones.js            # BOAT_TIERS (5) & FISHING_ZONES (5 + ambient track lists)
+├── art.js              # Image prober (loaded by index.html)
+├── fish-svg.js         # Species-accurate SVG silhouettes/markings for all 25 fish + gilded/platinum shiny variants
+├── fish-data.js        # RARITY_CONFIG, FISH_SPECIES (25), catch RNG/value calc
+├── supabase.js         # CloudSave: Supabase Auth + cloud sync (`fishing_saves`) + cross-game Pete's Pretzels unlock fetch (`player_saves`) on shared project `eefwqgonvdcvtghnaacr`
+├── state.js            # GameState, catalogs, localStorage save/load, offline progress, lifetimeEarnings & bestCatchValue
+├── audio.js            # SoundManager: SFX (file probe + Web Audio synth fallbacks) & bridge to `window.ToastyyMusicDeck`
+├── water.js            # WaterScene: WebGL water/sky (+2D fallback), vector boats, static dock, area-specific mountains/fog, angler in boat
+├── cast.js             # CastDial timing meter & CAST_BANDS
+├── emblem.js           # Emblem shapes, sanitizer/renderer, EmblemEditor (starts blank, no shape pre-selected)
+├── company.js          # CompanyUI (name/emblem setup, company menu, 27-theme gated dropdown + cross-game unlocks, account UI via CloudSave)
+├── leaderboard.js      # Embedded Top 10 leaderboard inside Company menu + throttled upsert to `fishing_profiles` / read from `fishing_leaderboard`
+├── book.js             # Collection Book UI
+├── main.js             # FlyFishingGame main loop, phase state machine, shop/research/travel/prestige/autosave
+├── icon-192.png / icon-512.png / favicon.svg
+├── audio/sfx/README.txt
+├── img/ (bait PNGs, gear JPGs; not actively loaded)
+└── music/              # 27 MP3s (10 zone ambient + 17 Toastyy Beats), downsampled
 ```
 
 ---
 
-## 2. Script Load Order & Responsibilities
+## 2. Script Load Order (`index.html`)
 
-Loaded via `<script defer>` in `index.html` (top-to-bottom dependency order):
-
-1. **`toastyy-fx.js`** — Exposes `window.ToastyyFX`. Injects `#toastyy-bar` top nav, `#toastyy-fx` background canvas, `.toastyy-crt` scanlines, and theme CSS.
-2. **`zones.js`** — `BOAT_TIERS` (tiers 1–5: `boat_pier_skiff`, `skiff_2`, `river_cat_3`, `coastal_dory_4`, `deep_trawler_5`), `FISHING_ZONES` (`pier`, `lake`, `river`, `coast`, `ocean`), `getZoneById()`, `getBoatByTier()`.
-3. **`art.js`** — `ART_ALIASES`, `ART_EXTS`, `getArtUrlSync()`, `findArtUrl()`. Loaded but not invoked by other scripts.
-4. **`fish-data.js`** — `RARITY_CONFIG`, `FISH_SPECIES` (5 species per zone), `rollFishCatch()`, `buildVectorFishSvg()`, `getFishImageSync()`, `preloadAllFishImages()`, `createFishArtElement()`.
-5. **`state.js`** — `SAVE_KEY` (`"flyfishing_save_v2"`), `POLE_CATALOG` (4), `BAIT_CATALOG` (3), `DOCK_CATALOG` (3), `NET_CATALOG` (3), `RESEARCH_CATALOG` (5), `SHOP_CATALOG`, global `GameState`, `saveGameToLocal()`, `loadGameFromLocal()`, `applyLoadedState()`, `computeOfflineProgress()` (capped at 8h / 28,800s at 65% net rate), `recordFishInBook()`.
-6. **`audio.js`** — `SoundManager` class and global `sound` instance.
-7. **`water.js`** — `WATER_VERT_SRC`, `WATER_FRAG_SRC`, `ZONE_PALETTES`, `VECTOR_BOATS`, `WaterScene` class.
-8. **`cast.js`** — `CAST_BANDS` (`green`, `yellow`, `orange`, `red`) and `CastDial` class.
-9. **`emblem.js`** — `EMBLEM_SHAPES` (20), `EMBLEM_BACKDROPS` (6), `EMBLEM_SWATCHES` (16), `sanitizeEmblem()`, `drawEmblem()`, `renderEmblemToCanvas()`, `EmblemEditor` class.
-10. **`company.js`** — `validateCompanyName()`, `AccountManager` (dynamically loads `@supabase/supabase-js@2.45.4` from jsDelivr for email/password auth shared with Pete's Pretzels), `CompanyUI` class.
-11. **`book.js`** — `CollectionBookUI` class.
-12. **`main.js`** — `FISHING_PHASE`, `FlyFishingGame` class; boots on `DOMContentLoaded` as `window.flyFishingApp`.
-13. **Inline `<script>` in `index.html`** — Runs immediately at end of `<body>` to power the Toastyy Beats deck (`#top-music-bar`, `#toast-audio`).
-
-**Not loaded:** `toastyy-deck.js` is not referenced by `index.html`; its DOM IDs (`toast-xy-drawer`, `toast-fx-drawer`, `toast-music-drawer`, `.ipod-lcd-screen`) differ from the current `index.html` markup (`toast-fx-xy-dropdown`, `toast-music-dropdown`).
+`toastyy-fx.js` → `zones.js` → `art.js` → `fish-svg.js` → `fish-data.js` → `supabase.js` → `state.js` → `audio.js` → `music-deck.js` → `water.js` → `cast.js` → `emblem.js` → `company.js` → `leaderboard.js` → `book.js` → `main.js`.
 
 ---
 
-## 3. Audio System & Music Files
+## 3. Audio
 
-### A. Game Audio (`audio.js` — `SoundManager` / `sound`)
-- **Zone BGM:** Off-DOM `new Audio()` (`sound.bgm`, `loop = true`). Selects randomly from the active zone's `tracks` array in `zones.js`; pauses/resumes on `visibilitychange`.
-- **SFX:** Probes `audio/sfx/<slot>.{mp3,wav,ogg}` on startup for slots `swoosh`, `plop`, `charge`, `cast`, `splash`, `perfect`, `bite`, `catch`, `sell`, `upgrade` (aliases: `swoosh -> [swoosh, cast]`, `plop -> [plop, splash]`). Falls back to Web Audio API synthesis (`synthSwoosh`, `synthPlop`, `synthCharge`, oscillator tones) since `audio/sfx/` currently has no audio files.
-- **Controls:** HUD mute button (`#btn-toggle-mute`) and Options modal sliders (`#opt-music-vol`, `#opt-sfx-vol`), saved in `GameState.options`.
+- **Unified top-menu-bar player (`music-deck.js`):** one `#toast-audio` element handles both **Ambient** (per-zone tracks from `zones.js`) and **Toastyy Beats** (17 tracks). Web Audio graph: HighPass → LowPass → LowShelf bass → dry/wet convolver reverb → Analyser. iOS fix: GainNode volume + `audio.muted`. FX/List popovers are compact; track names scroll at 8 FPS. Not available on `file:` protocol.
+- **Settings modal:** SFX volume slider only (music volume lives in the top bar), Cloud Save, Display, Save/Run controls. Graphics/FX controls live ONLY in Settings; Customize Angler lives ONLY in the Company menu.
+- **SFX (`audio.js`):** probes `audio/sfx/<slot>.{mp3,wav,ogg}`, falls back to Web Audio synthesis (no files currently present).
 
-### B. Toastyy Beats Player (`index.html` inline script)
-- **Element:** `<audio id="toast-audio">` inside `#top-music-bar`, toggled via HUD mode pills (`#mode-ambient-btn` / `#mode-beats-btn`).
-- **Web Audio FX Graph** (disabled on `file:` protocol): `MediaElementSource -> HighPass (20Hz–2.5kHz) -> LowPass (200Hz–20kHz) -> LowShelf Bass (115Hz, 0–+14dB) -> Dry/Wet Convolver Reverb (1.8s procedural IR) -> AnalyserNode (fftSize 256) -> Destination`.
-- **Controls:** Play/Pause, Prev/Next, Seek, Volume (`localStorage["toastyy_fish_deck_vol_v1"]`), XY Pad (X = `playbackRate` `0.65x–1.35x` with `preservesPitch = false`; Y = tone readout), 4 rotary FX knobs, shuffled playlist drawer, 8-FPS marquee & 12-bar `#toast-eq-canvas`.
-- **Mode interaction:** `pauseGameAmbientIfAny()` pauses other DOM `<audio>` elements (note: `sound.bgm` is created via `new Audio()` and not attached to the DOM). Switching to Ambient pauses `#toast-audio` and clicks `#btn-toggle-mute` if muted.
+**Zone ambient tracks:** pier `painted_sky`, `chill`; lake `luminous_canopy`, `midnight_pines`; river `patterns_on_the_pane`, `jazzy`; coast `vibes`, `the_only_creed`; ocean `binaural-deep-space`, `crafting_music`.
 
-### C. `music/` Track Mapping (27 MP3s)
-
-**Zone Ambient Tracks (10 — `zones.js`):**
-| Zone ID | Zone Name | Tracks (`music/...`) |
-|---|---|---|
-| `pier` | Home Pier | `painted_sky.mp3`, `chill.mp3` |
-| `lake` | Misty Lake | `luminous_canopy.mp3`, `midnight_pines.mp3` |
-| `river` | Amber River | `patterns_on_the_pane.mp3`, `jazzy.mp3` |
-| `coast` | Sunset Coast | `vibes.mp3`, `the_only_creed.mp3` |
-| `ocean` | Deep Horizon | `binaural-deep-space.mp3`, `crafting_music.mp3` |
-
-**Toastyy Beats Tracks (17 — `index.html` `TRACK_FILES` & `toastyy-deck.js`):**
-- `chop - toastyy (instrumetnal).mp3`
-- `depleted - toastyy (instrumetal).mp3`
-- `drugrich - otis (p. toastyy).mp3`
-- `extraterrestrial - toastyy (instrumetal).mp3`
-- `highlight reel - toastyy x LC.mp3`
-- `keef 2016 - toastyy (instrumental).mp3`
-- `keoshi warrior - fettinyl x tez (p.toastyy).mp3`
-- `make it work - toastyy x chronic b (instrumental).mp3`
-- `my kitchen - fettinyl x toastyy.mp3`
-- `PHANTOM - TAGGR (instrumental).mp3`
-- `save her - fettinyl (p. toastyy).mp3`
-- `so fried - toastyy.mp3`
-- `space feds on me - toastyy (instrumental).mp3`
-- `superman - toastyy.mp3`
-- `too lame - toastyy.mp3`
-- `wockyocky - fettinyl (p.toastyy).mp3`
-- `yessir - toastyy (instrumental).mp3`
+**Toastyy Beats (17):** chop, depleted, drugrich, extraterrestrial, highlight reel, keef 2016, keoshi warrior, make it work, my kitchen, PHANTOM, save her, so fried, space feds on me, superman, too lame, wockyocky, yessir (exact filenames in `music-deck.js` — they contain typos like `instrumetal`; do not "fix" them without renaming the files).
 
 ---
 
-## 4. Theme & Visual Architecture
+## 4. Themes & Visuals
 
-1. **Zone CSS Themes (`style.css` + `zones.js` + `main.js`):**
-   - `body.theme-pond`, `theme-pier`, `theme-lake`, `theme-river`, `theme-coast`, `theme-ocean` set `--bg-page`, `--bg-surface`, `--bg-card`, `--bg-card-hover`, `--accent`, `--accent-strong`, `--accent-ink`.
-   - `index.html` initializes `<body class="theme-pond">`; `FlyFishingGame.applyZoneTheme()` replaces it with the active zone's `themeClass` (`pier`/`lake`/`river`/`coast`/`ocean`).
-2. **Global ToastyyFX Themes (`toastyy-fx.js` + `company.js`):**
-   - 11 options in `ToastyyFX.THEMES`: `amber` (default), `meteors`, `tide`, `cloud`, `phosphor`, `synth`, `frost`, `abyss`, `velvet`, `storm`, and `zone` (clears `data-ui-theme` to use `style.css` zone colors).
-   - Sets `data-ui-theme="<id>"` on `<html>` and `<body>` to override CSS variables.
-   - Renders `#toastyy-fx` background canvas (`stars`, `meteors`, `waves`, `clouds`) and `.toastyy-crt` scanlines at `full`, `low`, or `off` (respects `prefers-reduced-motion`).
-   - Persists in cookies (`toastyy_theme`, `toastyy_fx`, scoped to `.toastyy.art` when hosted there) + `localStorage` fallback.
-3. **Scene Water Palettes (`water.js`):**
-   - `ZONE_PALETTES` (`pier`, `lake`, `river`, `coast`, `ocean`) drives WebGL shader uniforms (`u_topColor`, `u_deepColor`, `u_foamColor`) and 2D fallback gradients independently of UI themes.
-4. **Deck Color Sync (`index.html`):**
-   - `syncThemeColors()` reads `--bg`, `--fg`/`--ink`, `--accent`, `--border` into `--deck-*` variables on `#top-music-bar`, re-syncing via `MutationObserver` on `body` and window clicks.
+- **Zone CSS themes:** `theme-pond/pier/lake/river/coast/ocean` set the CSS variables; `applyZoneTheme()` swaps by active zone.
+- **ToastyyFX themes (27):** 4 starters (`amber` default, `zone`, `phosphor`, `cloud`), 11 island/zone unlocks (`frost`, `tide`, `lantern`, `velvet`, `storm`, `aurora`, `synth`, `biolum`, `meteors`, `abyss`, `volcanic`), 3 Fly Fishing trophies (`firework`, `opal`, `trippy`), and 9 cross-game Pete's Pretzels unlocks (`emerald`, `indigo`, `sahara`, `cyber`, `coral`, `glacial`, `gold-solid`, `diamond-sparkly`, `rgb-rainbow`). Set `data-ui-theme` on `<html>`/`<body>`; persisted via cookie + localStorage (`toastyy_theme`, `toastyy_fx`).
+- **Water palettes:** `ZONE_PALETTES` in `water.js` drive shader colors independently of UI theme.
+- **Graphics defaults:** PC = High, mobile = Low/off; effects are culled accordingly.
+- **Scene:** static dock (no floating house), area-specific mountains/fog, fisher centered in boat with customization (guy/girl + options), redesigned final boat (Deepwater Trawler).
+- **Browser tab:** fish favicon + throttled live cash readout in the title.
 
 ---
 
-## 5. Runtime Architecture & Core Loops
+## 5. Gameplay & Persistence
 
-```text
-DOMContentLoaded -> window.flyFishingApp = new FlyFishingGame()
-  ├── ToastyyFX.init({ current: "fishing" })
-  ├── WaterScene (#water-canvas WebGL/2D + #scene-overlay 2D)
-  ├── CastDial (#cast-dial 2D timing arc)
-  ├── CollectionBookUI (#modal-book)
-  ├── CompanyUI (#modal-setup, #modal-company, EmblemEditor, AccountManager)
-  └── requestAnimationFrame loop:
-        ├── stepSimulation(dtSec)   # Bite countdown, bite window timeout, passive net catching
-        ├── castDial.update()       # Sweep oscillation while holding Cast / Space
-        ├── waterScene.render()     # Shader water, scenery, boat, rod physics, bobber, fish leap, particles
-        └── Auto-save every 10s     # Also saves on visibilitychange (hidden) & beforeunload
-```
+State machine (`FISHING_PHASE`): `idle` → hold Cast/Space → `charging` → release → `casting` → `waiting_bite` → `biting` (3s window) → reel → `idle`. Spacebar default scroll is prevented (Firefox hold/repeat fix).
 
-### Core Gameplay State Machine (`main.js` — `FISHING_PHASE`)
-- `idle` → hold Cast button / `Space` → `charging` (sweeps `CastDial`, bends rod back, draws landing ring)
-- Release → `casting` (`WaterScene.startCast` flies bobber to landing ratio `0.36 + 0.50 * quality`)
-- Landing (`onCastLanded`) → `waiting_bite` (timer = `zone.biteIntervalSec / (boat.biteSpeedMult * pole.biteSpeedMult) * band.biteWaitMult`, min `0.45s`)
-- Timer expires (`triggerBite`) → `biting` (`rollFishCatch()`, 3.0s window to click Reel / press `Space`; missing retracts line to `idle`)
-- Reel in (`reelInHookedFish`) → applies `pole.valueMult * getSellMultiplier() * (1 + pearls * 0.05) * baitBonus`, consumes 1 bait if available, adds to `GameState.cooler` (or auto-sells if full & enabled), records in `GameState.book`, launches fish leap animation, returns to `idle`.
+- **UI:** "Sell Cooler" button lives on the cooler bar with live value readout. Tackle/Boat Store and Research Workshop are collapsible dropdown panels; completed research is hidden.
+- **Progression:** 5 store tabs (poles, baits, boats, docks, nets) gated by 5 research unlocks; higher boats unlock zones. Prestige gives `floor(totalCaughtRun / 25)` Mastery Pearls (+5% value each); preserves `pearls`, `book`, `options`, `totalCaughtAllTime`, `lifetimeEarnings`, `bestCatchValue`, `company`, `angler`.
+- **Offline progress:** capped at 8h at 65% net rate.
+- **Storage keys:** `localStorage["flyfishing_save_v2"]` (full state; import/export in Settings), `flyfishing_collapsed_sections_v1`, cookie+localStorage `toastyy_theme`/`toastyy_fx`, deck prefs `toastyy_music_deck_v2` (legacy `toastyy_fish_deck_vol_v1`).
+- **Accounts / cloud (`supabase.js`):** Shares Supabase project **`eefwqgonvdcvtghnaacr`** with Pete's Pretzels so one login works across both games. Cloud saves live in `fishing_saves` (`user_id`, `company_name`, `save_data`, `updated_at`); leaderboard profiles live in `fishing_profiles` / `fishing_leaderboard`. Sync-save and logout buttons live in the Company menu and Settings.
 
-### Progression & Persistence
-- **Store & Research (`state.js` / `main.js`):** 5 store tabs (`poles`, `baits`, `boats`, `docks`, `nets`) gated by 5 `RESEARCH_CATALOG` unlocks (`res_drift_nets`, `res_bait_chum`, `res_carbon_tackle`, `res_dock_expansion`, `res_offshore_gear`). Buying higher boat tiers unlocks corresponding zones in `FISHING_ZONES`.
-- **Prestige (`#btn-prestige-reset`):** Awards `Math.floor(totalCaughtRun / 25)` Mastery Pearls (+5% catch value per Pearl); preserves `pearls`, `book`, `options`, `totalCaughtAllTime`, and `company`.
-- **Storage Keys:**
-  - `localStorage["flyfishing_save_v2"]` — Full `GameState` JSON (also exportable/importable in Options modal).
-  - `localStorage["toastyy_fish_deck_vol_v1"]` — Beats deck volume (`0–100`).
-  - Cookie + `localStorage`: `toastyy_theme`, `toastyy_fx`.
-  - Supabase auth session (`company.js`, `persistSession: true`); cloud save/leaderboard are not yet implemented.
-
-### Notable Codebase Details
-- **Vector rendering vs. image assets:** Fish (`fish-data.js`) and boats (`water.js`) are rendered as procedural SVG/Canvas vectors. `img/bait/*.png` and `img/gear/*.jpg` exist on disk but are not currently loaded by any active script.
-- **Starter boat ID fallback:** `zones.js` defines tier 1 boat as `boat_pier_skiff`, while `water.js` `VECTOR_BOATS` defines `jon_boat_1` and falls back to it (`VECTOR_BOATS[currentBoat.id] || VECTOR_BOATS.jon_boat_1`).
-- **Sell multiplier application:** `getSellMultiplier()` (from owned dock upgrades) is applied both in `reelInHookedFish()` when computing catch value and again in `sellCooler()` when selling the cooler.
+**Known issues to check:**
+- `getSellMultiplier()` is applied in `reelInHookedFish()` and again in `sellCooler()`, inflating dock upgrades. Decide if intentional.
+- Tier-1 boat id mismatch: `zones.js` uses `boat_pier_skiff`, `water.js` `VECTOR_BOATS` uses `jon_boat_1` with fallback.
+- Game is currently beatable in ~30 minutes (see rebalance idea in TODO).

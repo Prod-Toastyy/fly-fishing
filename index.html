@@ -23,6 +23,7 @@
   <script defer src="cast.js"></script>
   <script defer src="emblem.js"></script>
   <script defer src="company.js"></script>
+  <script defer src="leaderboard.js"></script>
 
   <!-- Collection book & main game loop -->
   <script defer src="book.js"></script>
@@ -297,8 +298,32 @@
       </div>
 
       <div class="menu-section">
-        <h3>Theme</h3>
-        <div id="theme-grid" class="theme-grid"></div>
+        <div class="menu-section-head">
+          <h3>🏆 Top 10 Leaderboard</h3>
+          <div class="lb-head-controls">
+            <div id="lb-tabs" class="lb-tabs">
+              <button type="button" data-m="earnings" class="on">Earnings</button>
+              <button type="button" data-m="caught">Caught</button>
+            </div>
+            <button type="button" id="lb-refresh" class="btn btn-ghost lb-refresh-btn" title="Refresh leaderboard">↻</button>
+          </div>
+        </div>
+        <div id="company-leaderboard-root" class="lb-embed">
+          <div id="lb-list" class="lb-list">Open to load top anglers…</div>
+          <div id="lb-note" class="lb-sub lb-note"></div>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <div class="menu-section-head">
+          <h3>Theme</h3>
+          <span id="theme-unlock-pill" class="tier-badge">4 / 27 Unlocked</span>
+        </div>
+        <div class="theme-dropdown-row">
+          <span id="theme-preview-dots" class="theme-dots" aria-hidden="true"></span>
+          <select id="company-theme-select" class="option-select theme-dropdown" aria-label="Color Theme"></select>
+        </div>
+        <p id="theme-unlock-hint" class="option-subtext">Unlock themes via deeper waters, trophies, and your Pete's Pretzels account.</p>
       </div>
 
       <div class="menu-section">
