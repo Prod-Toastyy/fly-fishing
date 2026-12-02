@@ -197,7 +197,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
   background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0,rgba(0,0,0,.16) 1px,transparent 1px,transparent 3px);
   box-shadow:inset 0 0 120px rgba(0,0,0,.55);animation:toastyy-flicker 6s infinite}
 @keyframes toastyy-flicker{0%,100%{opacity:.9}48%{opacity:1}50%{opacity:.82}52%{opacity:1}}
-#toastyy-bar{position:relative;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:4px 14px;min-height:36px;
+#toastyy-bar{position:relative;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:4px max(14px,env(safe-area-inset-right,14px)) 4px max(14px,env(safe-area-inset-left,14px));min-height:36px;
   font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
   background:var(--hud-bg,rgba(8,12,18,.94));border-bottom:1px solid var(--border-subtle,rgba(255,255,255,.12));color:var(--text-muted,#9eb6cc)}
 #toastyy-bar a{color:inherit;text-decoration:none;white-space:nowrap}
@@ -207,7 +207,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 #toastyy-bar .tb-games{all:unset;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap}
 .tb-nav{display:inline-flex;align-items:center;gap:14px;flex-shrink:0}
 .tb-menu{position:relative}
-.tb-pop{position:absolute;top:calc(100% + 6px);left:0;min-width:190px;padding:6px;border-radius:8px;display:none;z-index:65;
+.tb-pop{position:absolute;top:calc(100% + 6px);left:0;min-width:190px;max-width:calc(100vw - 20px);padding:6px;border-radius:8px;display:none;z-index:65;
   background:var(--bg-surface,#132333);border:1px solid var(--border-strong,rgba(186,224,255,.28));box-shadow:0 10px 28px rgba(0,0,0,.5)}
 .tb-menu.open .tb-pop{display:block}
 .tb-pop a{display:block;padding:7px 10px;border-radius:6px}
@@ -216,8 +216,12 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 .tb-spacer{flex:1 1 8px;min-width:4px}
 .tb-deck{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;text-transform:none;letter-spacing:normal;color:var(--text-main,#e8f4f8)}
 #toastyy-bar button{min-height:auto}
+@media (min-width:769px) and (max-width:1080px){
+  #toastyy-bar{gap:8px;padding:4px 10px}
+  .tb-nav{gap:10px}
+}
 @media (max-width:768px){
-  #toastyy-bar{flex-wrap:nowrap;gap:8px;padding:4px 10px;font-size:10.5px;letter-spacing:.08em}
+  #toastyy-bar{flex-wrap:nowrap;gap:8px;padding:4px max(10px,env(safe-area-inset-right,10px)) 4px max(10px,env(safe-area-inset-left,10px));font-size:10.5px;letter-spacing:.08em}
   .tb-nav{gap:10px;min-width:0}
 }
 `;
@@ -266,11 +270,19 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       clearFxArrays();
       return;
     }
-    FX.dpr = FX.mode === "low" ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
-    FX.w = window.innerWidth; FX.h = window.innerHeight;
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    if (nextW < 2 || nextH < 2) return;
+    const nextDpr = FX.mode === "low" ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
+    const prevW = FX.w;
+    const prevH = FX.h;
+    if (prevW === nextW && prevH === nextH && FX.dpr === nextDpr && FX.canvas.width > 0) return;
+    FX.dpr = nextDpr;
+    FX.w = nextW; FX.h = nextH;
     FX.canvas.width = Math.floor(FX.w * FX.dpr);
     FX.canvas.height = Math.floor(FX.h * FX.dpr);
-    seedFx();
+    const needsSeed = (!FX.stars.length && !FX.particles.length) || prevW !== nextW || Math.abs(prevH - nextH) > 120;
+    if (needsSeed) seedFx();
   }
 
   function seedFx() {
@@ -1412,7 +1424,9 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         FX.mode = API.getFx();
         syncDomFx();
         let rz = 0;
-        window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
+        const onFxResize = () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); };
+        window.addEventListener("resize", onFxResize);
+        window.addEventListener("orientationchange", onFxResize);
         document.addEventListener("visibilitychange", () => {
           if (document.hidden || FX.paused) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
           else if (FX.mode !== "off" && FX.names.length && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }

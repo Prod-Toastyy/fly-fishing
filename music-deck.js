@@ -408,6 +408,24 @@
       display: contents;
     }
 
+    @media (min-width: 769px) and (max-width: 1080px) {
+      #toastyy-bar-deck {
+        gap: 4px;
+      }
+
+      #toastyy-bar-deck .tmd-title-box {
+        width: 112px;
+      }
+
+      #toastyy-bar-deck #toast-seek {
+        width: 46px;
+      }
+
+      #toastyy-bar-deck #toast-volume {
+        width: 42px;
+      }
+    }
+
     @media (max-width: 768px) {
       #toastyy-bar-deck {
         flex-wrap: nowrap;
@@ -432,7 +450,7 @@
         left: 8px;
         right: 8px;
         z-index: 75;
-        max-height: calc(100dvh - 54px);
+        max-height: calc(100dvh - 54px - env(safe-area-inset-bottom, 0px));
         overflow-y: auto;
         padding: 12px;
         border-radius: 10px;
@@ -1320,6 +1338,10 @@
     }, 125);
 
     window.addEventListener("resize", () => {
+      if (window.innerWidth > 768 && host.classList.contains("mobile-open")) {
+        host.classList.remove("mobile-open");
+        if (mobileToggleBtn) mobileToggleBtn.setAttribute("aria-expanded", "false");
+      }
       updatePillMarquee();
       if (activeMarqueeRow && activeMarqueeInner && listDropdown.classList.contains("open")) {
         startRowMarquee(activeMarqueeRow, activeMarqueeInner);

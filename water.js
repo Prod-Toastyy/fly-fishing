@@ -872,10 +872,16 @@ class WaterScene {
     }
     this.applyCanvasVisibility();
     this.resize();
-    window.addEventListener("resize", () => {
+    const scheduleResize = () => {
       clearTimeout(this._resizeTimer);
-      this._resizeTimer = setTimeout(() => this.resize(), 150);
-    });
+      this._resizeTimer = setTimeout(() => this.resize(), 120);
+    };
+    window.addEventListener("resize", scheduleResize);
+    window.addEventListener("orientationchange", scheduleResize);
+    if (typeof ResizeObserver === "function" && this.glCanvas.parentElement) {
+      this._ro = new ResizeObserver(scheduleResize);
+      this._ro.observe(this.glCanvas.parentElement);
+    }
   }
 
   markDirty() {
@@ -959,6 +965,7 @@ class WaterScene {
 
   resize() {
     const rect = this.glCanvas.parentElement.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
     const mob = Boolean(window.ToastyyFX && typeof window.ToastyyFX.isMobile === "function" && window.ToastyyFX.isMobile());
     const maxDpr = this.quality === "off" ? 1 : (this.quality === "low" ? (mob ? 1 : 1.25) : (mob ? 1.5 : 2));
     const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
