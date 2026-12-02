@@ -45,6 +45,10 @@
     { id: "rgb-rainbow",     name: "Moving RGB Rainbow", note: "Spectrum waves",    fx: ["rainbow", "stars"],        bg: "#111018", surface: "#191724", card: "#221f30", hover: "#2e2a40", accent: "#ff5964", ink: "#120c14", text: "#f5f3ff", muted: "#b2a8cc", warm: "#ffd166" }
   ];
   const DEFAULT_THEME = "amber";
+  const REACTIVE_FX = new Set([
+    "meteors", "aurora", "borealis", "fireworks",
+    "trippy", "rainbow", "opal", "embers", "biolum", "sparkles"
+  ]);
   const SITES = [
     { id: "pretzels", name: "Pete's Pretzels", url: "https://prod-toastyy.github.io/petes-pretzels/" },
     { id: "fishing",  name: "Fly Fishing",     url: "https://prod-toastyy.github.io/fly-fishing/" }
@@ -135,6 +139,10 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null,
     stars: [], meteors: [], clouds: [], nextMeteor: 2,
     particles: [], rockets: [], bursts: [], nextRocket: 0.6,
+    audio: {
+      playing: false, kick: 0, bass: 0, mid: 0, high: 0, loudness: 0,
+      lastAt: 0, kickMeteorCd: 0, kickFireworkCd: 0
+    },
     w: 0, h: 0, dpr: 1
   };
 
@@ -232,7 +240,6 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     if (ts - FX.last < step) return;
     const dt = Math.min(0.1, (ts - FX.last) / 1000 || 0.03);
     FX.last = ts;
-    FX.t += dt;
     const ctx = FX.ctx;
     ctx.setTransform(FX.dpr, 0, 0, FX.dpr, 0, 0);
     ctx.clearRect(0, 0, FX.w, FX.h);
@@ -241,24 +248,50 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     const warm = th && th.warm ? th.warm : "#ffd166";
     const text = th && th.text ? th.text : "#ffffff";
 
+    // Audio reactivity is strictly FX: HIGH ("full") only
+    const a = FX.audio;
+    const reactiveOn = FX.mode === "full" && a.playing && (performance.now() - a.lastAt) < 420;
+    const rKick = reactiveOn ? a.kick : 0;
+    const rBass = reactiveOn ? a.bass : 0;
+    const rMid = reactiveOn ? a.mid : 0;
+    const rHigh = reactiveOn ? a.high : 0;
+    const rLoud = reactiveOn ? a.loudness : 0;
+    if (reactiveOn) {
+      a.kick *= Math.exp(-9 * dt);
+      if (a.kick < 0.01) a.kick = 0;
+      a.high *= Math.exp(-7 * dt);
+      if (a.high < 0.01) a.high = 0;
+      a.bass *= Math.exp(-4.5 * dt);
+      a.mid *= Math.exp(-4.5 * dt);
+      a.kickMeteorCd = Math.max(0, a.kickMeteorCd - dt);
+      a.kickFireworkCd = Math.max(0, a.kickFireworkCd - dt);
+    } else {
+      a.kick = 0; a.bass = 0; a.mid = 0; a.high = 0; a.loudness = 0;
+      a.kickMeteorCd = 0; a.kickFireworkCd = 0;
+    }
+
+    FX.t += dt * (1 + rBass * 0.28 + rKick * 0.42);
+
     if (FX.names.includes("aurora")) {
       const bands = FX.mode === "low" ? 2 : 3;
       const cols = [accent, warm, "#60a5fa"];
+      const ampBoost = 1 + rBass * 0.45 + rKick * 0.55;
+      const alphaBoost = 0.13 + rMid * 0.10 + rKick * 0.13;
       for (let b = 0; b < bands; b++) {
         ctx.beginPath();
         const y0 = FX.h * (0.14 + b * 0.11);
         ctx.moveTo(0, y0);
         for (let x = 0; x <= FX.w; x += 24) {
-          const y = y0 + Math.sin(x * 0.0045 + FX.t * (0.55 + b * 0.18) + b * 2) * 32
-                       + Math.cos(x * 0.009 - FX.t * 0.35 + b) * 14;
+          const y = y0 + Math.sin(x * 0.0045 + FX.t * (0.55 + b * 0.18) + b * 2) * 32 * ampBoost
+                       + Math.cos(x * 0.009 - FX.t * 0.35 + b) * 14 * ampBoost;
           ctx.lineTo(x, y);
         }
-        ctx.lineTo(FX.w, y0 + 170);
-        ctx.lineTo(0, y0 + 170);
+        ctx.lineTo(FX.w, y0 + 170 + rKick * 32);
+        ctx.lineTo(0, y0 + 170 + rKick * 32);
         ctx.closePath();
-        const g = ctx.createLinearGradient(0, y0 - 20, 0, y0 + 160);
+        const g = ctx.createLinearGradient(0, y0 - 20, 0, y0 + 160 + rKick * 32);
         g.addColorStop(0, rgba(cols[b % cols.length], 0));
-        g.addColorStop(0.35, rgba(cols[b % cols.length], 0.13));
+        g.addColorStop(0.35, rgba(cols[b % cols.length], Math.min(0.42, alphaBoost)));
         g.addColorStop(1, rgba(cols[b % cols.length], 0));
         ctx.fillStyle = g;
         ctx.fill();
@@ -269,17 +302,21 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       // Secret Northern Lights: vertical curtains, hue-cycling green > cyan > violet > magenta
       const cols = FX.mode === "low" ? 34 : 70;
       const cw = FX.w / cols;
+      const glowTop = Math.min(0.36, 0.17 + rKick * 0.15 + rMid * 0.08);
+      const glowMid = Math.min(0.24, 0.10 + rBass * 0.08 + rKick * 0.07);
+      const dropBoost = (rBass * 0.08 + rKick * 0.07) * FX.h;
+      const liftBoost = rKick * 0.03 * FX.h;
       ctx.globalCompositeOperation = "lighter";
       for (let i = 0; i < cols; i++) {
         const wave = Math.sin(i * 0.18 + FX.t * 0.6) + Math.sin(i * 0.07 - FX.t * 0.35) * 1.4;
-        const top = FX.h * 0.08 + (wave + 2.4) * FX.h * 0.035;
-        const bot = FX.h * 0.62 + Math.sin(i * 0.11 + FX.t * 0.45) * FX.h * 0.06;
+        const top = Math.max(0, FX.h * 0.08 + (wave + 2.4) * FX.h * 0.035 - liftBoost);
+        const bot = FX.h * 0.62 + Math.sin(i * 0.11 + FX.t * 0.45) * FX.h * 0.06 + dropBoost;
         const flick = 0.55 + 0.45 * Math.sin(FX.t * 1.7 + i * 0.9);
-        const hue = (140 + Math.sin(i * 0.05 + FX.t * 0.25) * 70 + FX.t * 14) % 360;
+        const hue = (140 + Math.sin(i * 0.05 + FX.t * 0.25) * 70 + FX.t * 14 + rHigh * 24) % 360;
         const g = ctx.createLinearGradient(0, top, 0, bot);
         g.addColorStop(0, "hsla(" + (hue + 60) + ",100%,70%,0)");
-        g.addColorStop(0.25, "hsla(" + (hue + 60) + ",100%,65%," + (0.17 * flick).toFixed(3) + ")");
-        g.addColorStop(0.6, "hsla(" + hue + ",100%,55%," + (0.10 * flick).toFixed(3) + ")");
+        g.addColorStop(0.25, "hsla(" + (hue + 60) + ",100%,65%," + (glowTop * flick).toFixed(3) + ")");
+        g.addColorStop(0.6, "hsla(" + hue + ",100%,55%," + (glowMid * flick).toFixed(3) + ")");
         g.addColorStop(1, "hsla(" + hue + ",100%,50%,0)");
         ctx.fillStyle = g;
         ctx.fillRect(i * cw, top, cw + 1, bot - top);
@@ -290,13 +327,16 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     if (FX.names.includes("opal")) {
       const ribbons = FX.mode === "low" ? 3 : 5;
       const pal = ["#b8f2e6", "#f3c6ff", "#ffd6a5", "#a0c4ff", "#fdffb6"];
+      const radMult = 1 + rBass * 0.22 + rKick * 0.18;
+      const a0 = Math.min(0.28, 0.12 + rMid * 0.08 + rKick * 0.09);
+      const a1 = Math.min(0.14, 0.05 + rHigh * 0.05 + rKick * 0.04);
       for (let i = 0; i < ribbons; i++) {
         const cx = FX.w * (0.18 + ((i * 0.21 + Math.sin(FX.t * 0.22 + i) * 0.08 + 1) % 0.8));
         const cy = FX.h * (0.2 + ((i * 0.19 + Math.cos(FX.t * 0.18 + i * 1.4) * 0.1 + 1) % 0.7));
-        const rad = Math.max(FX.w, FX.h) * (0.22 + (i % 3) * 0.07);
+        const rad = Math.max(FX.w, FX.h) * (0.22 + (i % 3) * 0.07) * radMult;
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        g.addColorStop(0, rgba(pal[i % pal.length], 0.12));
-        g.addColorStop(0.5, rgba(pal[(i + 2) % pal.length], 0.05));
+        g.addColorStop(0, rgba(pal[i % pal.length], a0));
+        g.addColorStop(0.5, rgba(pal[(i + 2) % pal.length], a1));
         g.addColorStop(1, rgba(pal[i % pal.length], 0));
         ctx.fillStyle = g;
         ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
@@ -308,40 +348,44 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       const cy = FX.h * 0.45;
       const maxR = Math.hypot(FX.w, FX.h) * 0.72;
       const rings = FX.mode === "low" ? 6 : 11;
-      ctx.lineWidth = 2.2;
+      const wobbleMult = 1 + rBass * 0.65 + rKick * 0.85;
+      const alphaBase = Math.min(0.42, 0.18 + rKick * 0.18 + rLoud * 0.08);
+      ctx.lineWidth = 2.2 + rKick * 2.4;
       for (let i = 0; i < rings; i++) {
         const prog = ((FX.t * 0.18 + i / rings) % 1);
-        const r = 24 + prog * maxR;
-        const hue = (FX.t * 48 + i * 34) % 360;
+        const r = 24 + prog * maxR + rKick * 14;
+        const hue = (FX.t * 48 + i * 34 + rHigh * 30) % 360;
         ctx.beginPath();
         const steps = FX.mode === "low" ? 36 : 64;
-        for (let a = 0; a <= steps; a++) {
-          const ang = (a / steps) * Math.PI * 2;
-          const wobble = Math.sin(ang * 5 + FX.t * 1.9 * (i % 2 ? 1 : -1) + i) * (10 + prog * 18);
+        for (let aIdx = 0; aIdx <= steps; aIdx++) {
+          const ang = (aIdx / steps) * Math.PI * 2;
+          const wobble = Math.sin(ang * 5 + FX.t * 1.9 * (i % 2 ? 1 : -1) + i) * (10 + prog * 18) * wobbleMult;
           const px = cx + Math.cos(ang) * (r + wobble);
           const py = cy + Math.sin(ang) * (r + wobble);
-          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          if (aIdx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
         ctx.closePath();
-        ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 95%, 62%, ${(0.18 * (1 - prog * 0.65)).toFixed(3)})`;
+        ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 95%, 62%, ${(alphaBase * (1 - prog * 0.65)).toFixed(3)})`;
         ctx.stroke();
       }
     }
 
     if (FX.names.includes("rainbow")) {
       const bands = FX.mode === "low" ? 3 : 5;
+      const waveAmp = 24 + rBass * 20 + rKick * 18;
+      const bandAlpha = Math.min(0.20, 0.075 + rMid * 0.055 + rKick * 0.065);
       for (let i = 0; i < bands; i++) {
         const base = FX.h * (0.2 + i * 0.16);
-        const hue = (FX.t * 36 + i * 62) % 360;
+        const hue = (FX.t * 36 + i * 62 + rHigh * 25) % 360;
         ctx.beginPath();
         ctx.moveTo(0, base);
         for (let x = 0; x <= FX.w; x += 24) {
-          ctx.lineTo(x, base + Math.sin(x * 0.006 + FX.t * (0.9 + i * 0.15) + i) * 24);
+          ctx.lineTo(x, base + Math.sin(x * 0.006 + FX.t * (0.9 + i * 0.15) + i) * waveAmp);
         }
-        ctx.lineTo(FX.w, base + 70);
-        ctx.lineTo(0, base + 70);
+        ctx.lineTo(FX.w, base + 70 + rKick * 16);
+        ctx.lineTo(0, base + 70 + rKick * 16);
         ctx.closePath();
-        ctx.fillStyle = `hsla(${hue.toFixed(0)}, 92%, 60%, 0.075)`;
+        ctx.fillStyle = `hsla(${hue.toFixed(0)}, 92%, 60%, ${bandAlpha.toFixed(3)})`;
         ctx.fill();
       }
     }
@@ -401,16 +445,19 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     }
 
     if (FX.names.includes("biolum")) {
+      const bioRadMult = 1 + rBass * 0.35 + rKick * 0.42;
+      const bioAlpha = Math.min(0.75, 0.36 + rMid * 0.22 + rKick * 0.26);
+      const bioSpeed = 0.55 + rBass * 0.45 + rKick * 0.6;
       for (let idx = 0; idx < FX.particles.length; idx++) {
         const p = FX.particles[idx];
-        p.y -= p.vy * 0.55 * dt;
+        p.y -= p.vy * bioSpeed * dt;
         const bx = p.x + Math.sin(FX.t * p.s + p.p) * 22;
         if (p.y < -25) { p.y = FX.h + 20; p.x = Math.random() * FX.w; }
         const col = idx % 3 === 0 ? warm : accent;
         const pulse = 0.45 + 0.55 * Math.sin(FX.t * p.s * 1.7 + p.p);
-        const rad = p.r * 2.4;
+        const rad = p.r * 2.4 * bioRadMult;
         const g = ctx.createRadialGradient(bx, p.y, 0, bx, p.y, rad);
-        g.addColorStop(0, rgba(col, 0.36 * pulse));
+        g.addColorStop(0, rgba(col, bioAlpha * pulse));
         g.addColorStop(1, rgba(col, 0));
         ctx.fillStyle = g;
         ctx.fillRect(bx - rad, p.y - rad, rad * 2, rad * 2);
@@ -418,18 +465,21 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     }
 
     if (FX.names.includes("embers")) {
+      const emberSpeed = 1.15 + rBass * 1.05 + rKick * 1.75;
+      const emberRadMult = 1 + rKick * 0.45 + rBass * 0.2;
+      const emberAlpha = Math.min(0.95, 0.65 + rKick * 0.30);
       for (let idx = 0; idx < FX.particles.length; idx++) {
         const p = FX.particles[idx];
-        p.y -= p.vy * 1.15 * dt;
+        p.y -= p.vy * emberSpeed * dt;
         p.x += (p.vx + Math.sin(FX.t * 2.2 + p.p) * 14) * dt;
         if (p.y < -15) { p.y = FX.h + 10; p.x = Math.random() * FX.w; }
         if (p.x < -10) p.x = FX.w + 10;
         if (p.x > FX.w + 10) p.x = -10;
         const flicker = 0.4 + 0.6 * Math.abs(Math.sin(FX.t * 4.5 + p.p));
         const col = idx % 2 === 0 ? accent : warm;
-        const rad = Math.max(2, p.r * 1.4);
+        const rad = Math.max(2, p.r * 1.4 * emberRadMult);
         const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 2);
-        g.addColorStop(0, rgba(col, 0.65 * flicker));
+        g.addColorStop(0, rgba(col, emberAlpha * flicker));
         g.addColorStop(1, rgba(col, 0));
         ctx.fillStyle = g;
         ctx.fillRect(p.x - rad * 2, p.y - rad * 2, rad * 4, rad * 4);
@@ -463,20 +513,40 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 
     if (FX.names.includes("sparkles")) {
       const count = FX.mode === "low" ? 14 : 26;
+      const glint = Math.min(1, rHigh * 0.75 + rKick * 0.55);
       for (let i = 0; i < Math.min(count, FX.particles.length); i++) {
         const p = FX.particles[i];
-        const tw = Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.6 + p.s) + p.p), 4);
+        const baseTw = Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.6 + p.s) + p.p), 4);
+        const tw = Math.min(1, baseTw + glint * (i % 3 === 0 ? 0.55 : 0.22));
         if (tw > 0.12) {
-          drawSparkleStar(ctx, p.x, p.y, 4 + p.r * 1.1, i % 2 === 0 ? "#ffffff" : accent, tw * 0.72);
+          const sz = (4 + p.r * 1.1) * (1 + glint * 0.55);
+          drawSparkleStar(ctx, p.x, p.y, sz, i % 2 === 0 ? "#ffffff" : accent, Math.min(0.96, tw * (0.72 + glint * 0.26)));
         }
       }
     }
 
     if (FX.names.includes("fireworks")) {
+      const palette = ["#ff4d8d", "#ffd166", "#00f5d4", "#a78bfa", "#ff7849", "#6ee79c"];
+      // On FX: HIGH, big kicks pop an instant sky burst right on the beat!
+      if (reactiveOn && rKick > 0.36 && a.kickFireworkCd <= 0 && FX.bursts.length < 95) {
+        a.kickFireworkCd = 0.42;
+        const bx = FX.w * (0.14 + Math.random() * 0.72);
+        const by = FX.h * (0.14 + Math.random() * 0.36);
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        const sparks = 18 + Math.round(rKick * 8);
+        for (let k = 0; k < sparks; k++) {
+          const ang = (Math.PI * 2 * k) / sparks + (Math.random() - 0.5) * 0.22;
+          const spd = (75 + Math.random() * 125) * (0.9 + rKick * 0.35);
+          FX.bursts.push({
+            x: bx, y: by,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            life: 1, decay: 0.75 + Math.random() * 0.4, color: col
+          });
+        }
+      }
       FX.nextRocket -= dt;
       if (FX.nextRocket <= 0 && FX.rockets.length < (FX.mode === "low" ? 2 : 3)) {
         FX.nextRocket = FX.mode === "low" ? 1.8 + Math.random() * 1.4 : 0.95 + Math.random() * 1.1;
-        const palette = ["#ff4d8d", "#ffd166", "#00f5d4", "#a78bfa", "#ff7849", "#6ee79c"];
         FX.rockets.push({
           x: FX.w * (0.14 + Math.random() * 0.72),
           y: FX.h + 10,
@@ -524,21 +594,34 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     }
 
     if (FX.names.includes("meteors") && FX.mode === "full") {
+      // On FX: HIGH, big kicks launch an extra bright shooting star right on the beat!
+      if (reactiveOn && rKick > 0.34 && a.kickMeteorCd <= 0 && FX.meteors.length < 5) {
+        a.kickMeteorCd = 0.36;
+        FX.meteors.push({
+          x: FX.w * (0.28 + Math.random() * 0.72),
+          y: Math.random() * FX.h * 0.36,
+          vx: -(440 + Math.random() * 240),
+          vy: 240 + Math.random() * 130,
+          life: 1,
+          boost: 1 + rKick * 0.95
+        });
+      }
       FX.nextMeteor -= dt;
       if (FX.nextMeteor <= 0 && FX.meteors.length < 3) {
         FX.nextMeteor = 2 + Math.random() * 4;
-        FX.meteors.push({ x: FX.w * (0.3 + Math.random() * 0.7), y: Math.random() * FX.h * 0.4, vx: -(380 + Math.random() * 220), vy: 220 + Math.random() * 120, life: 1 });
+        FX.meteors.push({ x: FX.w * (0.3 + Math.random() * 0.7), y: Math.random() * FX.h * 0.4, vx: -(380 + Math.random() * 220), vy: 220 + Math.random() * 120, life: 1, boost: 1 });
       }
       for (let i = FX.meteors.length - 1; i >= 0; i--) {
         const m = FX.meteors[i];
         m.x += m.vx * dt; m.y += m.vy * dt; m.life -= dt * 0.7;
         if (m.life <= 0 || m.x < -200 || m.y > FX.h + 100) { FX.meteors.splice(i, 1); continue; }
-        const len = 0.22;
+        const boost = m.boost || 1;
+        const len = 0.22 * (1 + (boost - 1) * 0.35);
         const g = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * len, m.y - m.vy * len);
-        g.addColorStop(0, rgba(text, 0.9 * m.life));
+        g.addColorStop(0, rgba(text, Math.min(1, 0.9 * m.life * boost)));
         g.addColorStop(1, rgba(accent, 0));
         ctx.strokeStyle = g;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.6 * boost;
         ctx.beginPath();
         ctx.moveTo(m.x, m.y);
         ctx.lineTo(m.x - m.vx * len, m.y - m.vy * len);
@@ -602,6 +685,67 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
   const API = {
     THEMES,
     isMobile: isMobileDevice,
+    isReactive(idOrTheme) {
+      const t = typeof idOrTheme === "string"
+        ? THEMES.find((x) => x.id === idOrTheme)
+        : idOrTheme;
+      return Boolean(t && Array.isArray(t.fx) && t.fx.some((name) => REACTIVE_FX.has(name)));
+    },
+    formatThemeLabel(idOrTheme, opts) {
+      const t = typeof idOrTheme === "string"
+        ? THEMES.find((x) => x.id === idOrTheme)
+        : idOrTheme;
+      const name = (opts && opts.name) || (t && t.name) || String(idOrTheme || "");
+      const unlocked = !opts || opts.unlocked !== false;
+      if (!unlocked) {
+        const req = opts && opts.lockReason ? ` (${opts.lockReason})` : "";
+        return `\uD83D\uDD12 ${name}${req}`;
+      }
+      return API.isReactive(t || idOrTheme) ? `${name} \u00B7 Reactive` : name;
+    },
+    setAudioPulse(sample) {
+      const a = FX.audio;
+      if (FX.mode !== "full" || !sample || !sample.playing) {
+        a.playing = false;
+        a.kick = 0; a.bass = 0; a.mid = 0; a.high = 0; a.loudness = 0;
+        return;
+      }
+      const c01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
+      a.playing = true;
+      a.lastAt = performance.now();
+      a.kick = Math.max(a.kick, c01(Number(sample.kick) || 0));
+      a.bass = Math.max(a.bass * 0.65, c01(Number(sample.bass) || 0));
+      a.mid = Math.max(a.mid * 0.65, c01(Number(sample.mid) || 0));
+      a.high = Math.max(a.high, c01(Number(sample.high) || 0));
+      a.loudness = c01(Number(sample.loudness) || 0);
+    },
+    bindWheelCycle(selectEl, targetEl, onPick) {
+      const host = targetEl || selectEl;
+      if (!selectEl || !host || host.__toastyyWheelBound) return;
+      host.__toastyyWheelBound = true;
+      if (!selectEl.title) selectEl.title = "Scroll mouse wheel to cycle themes";
+      let lastWheelMs = 0;
+      host.addEventListener("wheel", (e) => {
+        if (!e || !e.deltaY) return;
+        const enabled = Array.from(selectEl.options || []).filter((o) => !o.disabled);
+        if (enabled.length < 2) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastWheelMs < 85) return;
+        lastWheelMs = now;
+        const curIdx = enabled.findIndex((o) => o.value === selectEl.value);
+        const dir = e.deltaY > 0 ? 1 : -1;
+        const nextIdx = curIdx < 0 ? 0 : (curIdx + dir + enabled.length) % enabled.length;
+        const nextVal = enabled[nextIdx].value;
+        if (nextVal === selectEl.value) return;
+        selectEl.value = nextVal;
+        if (typeof onPick === "function") {
+          onPick(nextVal);
+        } else {
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }, { passive: false });
+    },
     getTheme() {
       const v = readValue(COOKIE_THEME);
       return THEMES.some((t) => t.id === v && API.isUnlocked(v)) ? v : DEFAULT_THEME;

@@ -24,21 +24,21 @@ const THEME_UNLOCK_RULES = {
   volcanic: { group: "zone", zone: "ocean", order: 42 },
 
   // Fly Fishing trophy unlocks
-  firework:  { group: "trophy", trophy: "prestige",         label: "Prestige once (1+ Pearl)", order: 50 },
-  opal:      { group: "trophy", trophy: "shinies_3",        label: "Catch 3 Shiny fish",       order: 51 },
-  trippy:    { group: "trophy", trophy: "book_complete",    label: "100% Collection Book",     order: 52 },
-  starlight: { group: "trophy", trophy: "all_achievements", label: "All 18 Achievements",      order: 53 },
+  firework:  { group: "trophy", trophy: "prestige",         label: "1+ Pearl",         order: 50 },
+  opal:      { group: "trophy", trophy: "shinies_3",        label: "3 Shinies",        order: 51 },
+  trippy:    { group: "trophy", trophy: "book_complete",    label: "100% Book",        order: 52 },
+  starlight: { group: "trophy", trophy: "all_achievements", label: "All Achievements", order: 53 },
 
   // Cross-game Pete's Pretzels account unlocks
-  emerald:           { group: "pretzels", minContinent: 1, label: "Pete's Pretzels: South America",   order: 60 },
-  indigo:            { group: "pretzels", minContinent: 2, label: "Pete's Pretzels: Europe",          order: 61 },
-  sahara:            { group: "pretzels", minContinent: 3, label: "Pete's Pretzels: Africa",          order: 62 },
-  cyber:             { group: "pretzels", minContinent: 4, label: "Pete's Pretzels: Asia",            order: 63 },
-  coral:             { group: "pretzels", minContinent: 5, label: "Pete's Pretzels: Oceania",         order: 64 },
-  glacial:           { group: "pretzels", minContinent: 6, label: "Pete's Pretzels: Antarctica",      order: 65 },
-  "gold-solid":      { group: "pretzels", requiresGoldUi: true, minContinent: 7, label: "Pete's Pretzels: Final World",      order: 66 },
-  "diamond-sparkly": { group: "pretzels", requiresSubHourWin: true,              label: "Pete's Pretzels: Win in < 1h",      order: 67 },
-  "rgb-rainbow":     { group: "pretzels", requiresAllAchievements: true,         label: "Pete's Pretzels: All Achievements", order: 68 }
+  emerald:           { group: "pretzels", minContinent: 1, label: "South America",        order: 60 },
+  indigo:            { group: "pretzels", minContinent: 2, label: "Europe",               order: 61 },
+  sahara:            { group: "pretzels", minContinent: 3, label: "Africa",               order: 62 },
+  cyber:             { group: "pretzels", minContinent: 4, label: "Asia",                 order: 63 },
+  coral:             { group: "pretzels", minContinent: 5, label: "Oceania",              order: 64 },
+  glacial:           { group: "pretzels", minContinent: 6, label: "Antarctica",           order: 65 },
+  "gold-solid":      { group: "pretzels", requiresGoldUi: true, minContinent: 7, label: "Final World",      order: 66 },
+  "diamond-sparkly": { group: "pretzels", requiresSubHourWin: true,              label: "Win < 1h",         order: 67 },
+  "rgb-rainbow":     { group: "pretzels", requiresAllAchievements: true,         label: "All Achievements", order: 68 }
 };
 
 function computePretzelsUnlockedThemeIds(saveObj) {
@@ -138,6 +138,9 @@ class CompanyUI {
         ToastyyFX.setTheme(picked);
         this.renderThemeDropdown();
       });
+      if (window.ToastyyFX && typeof ToastyyFX.bindWheelCycle === "function") {
+        ToastyyFX.bindWheelCycle(this.themeSelect, this.themeSelect);
+      }
     }
 
     this.seedKnownTrophies();
@@ -537,13 +540,13 @@ class CompanyUI {
     const rule = this.getThemeRule(themeId);
     if (rule.group === "zone") {
       const zone = rule.zone && typeof getZoneById === "function" ? getZoneById(rule.zone) : null;
-      return `Unlock ${zone ? zone.name : rule.zone}`;
+      return zone ? zone.name : rule.zone;
     }
     if (rule.group === "trophy") {
-      return rule.label || "Trophy Unlock";
+      return rule.label || "Trophy";
     }
     if (rule.group === "pretzels") {
-      return rule.label || "Pete's Pretzels Unlock";
+      return rule.label || "Pete's Pretzels";
     }
     return "Locked";
   }
@@ -614,11 +617,9 @@ class CompanyUI {
         const opt = document.createElement("option");
         opt.value = t.id;
         opt.disabled = !unlocked;
-        if (unlocked) {
-          opt.textContent = t.note ? `${t.name} (${t.note})` : t.name;
-        } else {
-          opt.textContent = `🔒 ${t.name} — ${this.getThemeLockLabel(t.id)}`;
-        }
+        opt.textContent = typeof ToastyyFX.formatThemeLabel === "function"
+          ? ToastyyFX.formatThemeLabel(t, { unlocked, lockReason: this.getThemeLockLabel(t.id) })
+          : (unlocked ? t.name : `🔒 ${t.name} (${this.getThemeLockLabel(t.id)})`);
         optgroup.appendChild(opt);
       }
       select.appendChild(optgroup);

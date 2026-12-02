@@ -1885,14 +1885,88 @@
     document.addEventListener("click", () => closeAllDropdowns());
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAllDropdowns(); });
 
-    // 8-FPS Mini EQ Visualizer (theme colors cached to avoid per-frame getComputedStyle)
+    // 8-FPS Mini EQ Visualizer + FX: HIGH Background Reactivity Pulse
     let eqRaf = 0;
     const eqCtx = eqCanvas.getContext("2d");
     const eqBarCount = 8;
     const eqHeights = new Array(eqBarCount).fill(0.12);
     let lastEq = 0;
+    let lastPulseMs = 0;
+    let fxPrevLow = 0;
+    let fxLowSlow = 0;
+    let fxPeakRef = 0.35;
+    let fxLastHitAt = 0;
+    let fxMidPeak = 0.2;
+    let fxHighPeak = 0.14;
     let cachedAccent = "#4ecdc4";
     let cachedFg = "#e8f4f8";
+
+    function isFxFull() {
+      return document.documentElement.dataset.fx === "full";
+    }
+
+    function pushIdleFxPulse() {
+      fxPrevLow = 0;
+      fxLowSlow = 0;
+      if (window.ToastyyFX && typeof window.ToastyyFX.setAudioPulse === "function") {
+        window.ToastyyFX.setAudioPulse({ playing: false });
+      }
+    }
+
+    function sampleFxAudioPulse(now) {
+      if (!isFxFull() || !window.ToastyyFX || typeof window.ToastyyFX.setAudioPulse !== "function") return;
+      const playing = !audio.paused && !state.muted && state.volume > 0;
+      if (!playing || !meter.analyser || !meter.freqData || !meter.actx || meter.actx.state !== "running") {
+        pushIdleFxPulse();
+        return;
+      }
+      meter.analyser.getByteFrequencyData(meter.freqData);
+      const f = meter.freqData;
+      const n = f.length;
+      const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+      // Bass / kick (~40-220Hz), scales cleanly for 256 (mobile) & 512 (desktop) FFT
+      const low = n <= 128
+        ? (f[1] * 0.65 + f[2] * 0.35) / 255
+        : (f[1] * 0.40 + f[2] * 0.38 + f[3] * 0.22) / 255;
+      const rise = low - fxPrevLow;
+      fxPrevLow = low;
+      fxLowSlow = fxLowSlow * 0.88 + low * 0.12;
+      fxPeakRef = Math.max(low, fxPeakRef * 0.996, 0.28);
+      const over = low - fxLowSlow;
+
+      let kick = 0;
+      if (now - fxLastHitAt >= 90 && low >= 0.16 && rise > 0.008 && over > Math.max(0.02, fxPeakRef * 0.045)) {
+        fxLastHitAt = now;
+        kick = Math.max(0.35, c01(over / (fxPeakRef * 0.38)));
+      }
+
+      const mStart = n <= 128 ? 2 : 4;
+      const mEnd = Math.min(n - 1, n <= 128 ? 10 : 18);
+      let mSum = 0;
+      for (let i = mStart; i <= mEnd; i++) mSum += f[i];
+      const midRaw = mSum / Math.max(1, mEnd - mStart + 1) / 255;
+      fxMidPeak = Math.max(midRaw, fxMidPeak * 0.997, 0.12);
+      const mid = Math.pow(c01(midRaw / fxMidPeak), 1.4);
+
+      const hStart = mEnd + 1;
+      const hEnd = Math.min(n - 1, Math.floor(n * 0.6));
+      let hSum = 0;
+      for (let i = hStart; i <= hEnd; i++) hSum += f[i];
+      const highRaw = hSum / Math.max(1, hEnd - hStart + 1) / 255;
+      fxHighPeak = Math.max(highRaw, fxHighPeak * 0.997, 0.08);
+      const high = Math.pow(c01(highRaw / fxHighPeak), 1.4);
+
+      const vol = Math.max(0, Math.min(1, state.volume / 100));
+      window.ToastyyFX.setAudioPulse({
+        playing: true,
+        kick: kick * vol,
+        bass: c01(low / fxPeakRef) * vol,
+        mid: mid * vol,
+        high: high * vol,
+        loudness: c01((low * 0.5 + mid * 0.3 + high * 0.2)) * vol
+      });
+    }
 
     function refreshThemeColors() {
       const bodyStyle = getComputedStyle(document.body);
@@ -1923,13 +1997,22 @@
     }
 
     function renderEq(now) {
-      if (audio.paused || document.hidden || isFxOff() || !isEqVisible()) {
+      const fxFull = isFxFull();
+      const eqVis = isEqVisible();
+      if (audio.paused || document.hidden || isFxOff() || (!eqVis && !fxFull)) {
         eqRaf = 0;
         drawStaticEq();
+        pushIdleFxPulse();
         return;
       }
       eqRaf = requestAnimationFrame(renderEq);
-      if (now - lastEq < 1000 / 8) return;
+
+      if (fxFull && now - lastPulseMs >= 40) {
+        lastPulseMs = now;
+        sampleFxAudioPulse(now);
+      }
+
+      if (!eqVis || now - lastEq < 1000 / 8) return;
       lastEq = now;
 
       const playing = !audio.paused && !state.muted && state.volume > 0;
@@ -1939,7 +2022,7 @@
 
       const hasFreq = playing && meter.analyser && meter.freqData &&
         meter.actx && meter.actx.state === "running";
-      if (hasFreq) meter.analyser.getByteFrequencyData(meter.freqData);
+      if (hasFreq && !fxFull) meter.analyser.getByteFrequencyData(meter.freqData);
 
       for (let i = 0; i < eqBarCount; i++) {
         let target = 0.12;
@@ -1964,15 +2047,17 @@
     }
 
     function syncEqLoop() {
-      const shouldRun = !audio.paused && !document.hidden && !isFxOff() && isEqVisible();
+      const shouldRun = !audio.paused && !document.hidden && !isFxOff() && (isEqVisible() || isFxFull());
       if (!shouldRun) {
         if (eqRaf) { cancelAnimationFrame(eqRaf); eqRaf = 0; }
         drawStaticEq();
+        pushIdleFxPulse();
         return;
       }
       refreshThemeColors();
       if (!eqRaf) {
         lastEq = 0;
+        lastPulseMs = 0;
         eqRaf = requestAnimationFrame(renderEq);
       }
     }
