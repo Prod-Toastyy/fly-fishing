@@ -14,12 +14,12 @@
     { id: "meteors",  name: "Midnight Meteors", note: "Shooting stars",   fx: ["stars", "meteors"],        bg: "#070914", surface: "#0e1226", card: "#151b36", hover: "#1d2548", accent: "#8fb8ff", ink: "#06122b", text: "#eaf1ff", muted: "#8a99bd", warm: "#ffd166" },
     { id: "tide",     name: "Deep Tide",        note: "Waves",            fx: ["waves"],                   bg: "#04121c", surface: "#0a1f2d", card: "#102b3d", hover: "#173a50", accent: "#3fd0d4", ink: "#031a1c", text: "#e4f7fa", muted: "#7fa9b5", warm: "#f6bd60" },
     { id: "cloud",    name: "Cloud Drift",      note: "Clouds",           fx: ["clouds"],                  bg: "#101a2b", surface: "#18253b", card: "#213250", hover: "#2b4066", accent: "#9ad0ff", ink: "#071428", text: "#eef5ff", muted: "#92a6c4", warm: "#ffd9a0" },
-    { id: "phosphor", name: "Phosphor Green",   note: "CRT + stars",      fx: ["stars", "crt"],            bg: "#020a04", surface: "#07140a", card: "#0c1f10", hover: "#12301a", accent: "#39ff6a", ink: "#02150a", text: "#c9ffd9", muted: "#5fa874", warm: "#b6ff5c" },
+    { id: "phosphor", name: "Phosphor Green",   note: "CRT + matrix",     fx: ["matrix", "stars", "crt"],  bg: "#020a04", surface: "#07140a", card: "#0c1f10", hover: "#12301a", accent: "#39ff6a", ink: "#02150a", text: "#c9ffd9", muted: "#5fa874", warm: "#b6ff5c" },
     { id: "synth",    name: "Synth Sunset",     note: "Meteors + waves",  fx: ["meteors", "waves"],        bg: "#14061f", surface: "#1f0b2e", card: "#2b1241", hover: "#3a1a58", accent: "#ff5ea8", ink: "#2a0518", text: "#ffe6f4", muted: "#b988b0", warm: "#ffb35c" },
     { id: "frost",    name: "Frost Sky",        note: "Clouds + stars",   fx: ["clouds", "stars"],         bg: "#0a1622", surface: "#122336", card: "#1a3249", hover: "#234160", accent: "#bfe6ff", ink: "#08202f", text: "#f2faff", muted: "#8fb0c6", warm: "#ffe08a" },
     { id: "abyss",    name: "Abyss CRT",        note: "Waves + stars",    fx: ["waves", "stars", "crt"],   bg: "#020812", surface: "#06121f", card: "#0b1c2f", hover: "#122a44", accent: "#4cc9f0", ink: "#03141c", text: "#dff6ff", muted: "#6f9bb3", warm: "#f6bd60" },
     { id: "velvet",   name: "Velvet Eclipse",   note: "Shooting stars",   fx: ["meteors", "stars"],        bg: "#12060c", surface: "#1c0b14", card: "#2a1220", hover: "#3b1a2e", accent: "#e0457b", ink: "#2a0614", text: "#ffe3ec", muted: "#b0808f", warm: "#ffb08a" },
-    { id: "storm",    name: "Storm Cloud",      note: "Waves + clouds",   fx: ["waves", "clouds"],         bg: "#0d1117", surface: "#151b24", card: "#1d2631", hover: "#27333f", accent: "#7aa2c7", ink: "#0a1520", text: "#e6edf3", muted: "#8795a5", warm: "#e3b341" },
+    { id: "storm",    name: "Storm Cloud",      note: "Storm lightning",  fx: ["lightning", "waves", "clouds"], bg: "#0d1117", surface: "#151b24", card: "#1d2631", hover: "#27333f", accent: "#7aa2c7", ink: "#0a1520", text: "#e6edf3", muted: "#8795a5", warm: "#e3b341" },
     { id: "zone",     name: "Zone Colors",      note: "Game's own water palette", fx: ["stars"],           bg: null },
 
     /* --- 4 New Fly Fishing Island Themes + 3 Trophy Themes --- */
@@ -34,21 +34,19 @@
     { id: "northern-lights", name: "Northern Lights", note: "Secret", secret: true, fx: ["borealis", "stars"], bg: "#02060f", surface: "#07121c", card: "#0c1d2b", hover: "#12303f", accent: "#5dffb4", ink: "#02140d", text: "#eafff6", muted: "#7fb9b0", warm: "#ff6bf0" },
 
     /* --- Cross-Game Pete's Pretzels Unlockable Themes --- */
-    { id: "emerald",         name: "Amazon Emerald",     note: "Fireflies",         fx: ["lanterns"],                bg: "#081612", surface: "#0e221c", card: "#142e26", hover: "#1c3f34", accent: "#2fd49b", ink: "#06140f", text: "#d5f5ea", muted: "#7ab5a2", warm: "#ffd23f" },
-    { id: "indigo",          name: "Royal Lye Indigo",   note: "Twilight aurora",   fx: ["aurora", "stars"],         bg: "#0e101d", surface: "#16192c", card: "#1e223b", hover: "#282e4f", accent: "#7c93ff", ink: "#0c0f1d", text: "#e2e6ff", muted: "#929ac7", warm: "#ffd23f" },
-    { id: "sahara",          name: "Sahara Gold",        note: "Golden dust",       fx: ["golddust", "clouds"],      bg: "#1c150c", surface: "#281e12", card: "#332617", hover: "#42311e", accent: "#f0b23a", ink: "#1c1409", text: "#faecd4", muted: "#c7ab7c", warm: "#ffc454" },
-    { id: "cyber",           name: "Neon Tokyo Cyber",   note: "CRT + meteors",     fx: ["crt", "stars", "meteors"], bg: "#0c0b18", surface: "#141226", card: "#1c1936", hover: "#26224a", accent: "#ff5ec4", ink: "#160914", text: "#f3e8ff", muted: "#a996cf", warm: "#42d4f5" },
-    { id: "coral",           name: "Coral Reef Teal",    note: "Reef waves",        fx: ["biolum", "waves"],         bg: "#09161a", surface: "#0f2228", card: "#152e36", hover: "#1e404b", accent: "#38d6e8", ink: "#061418", text: "#dcf6fa", muted: "#7eb6c2", warm: "#ffd23f" },
-    { id: "glacial",         name: "Glacial Cryo Frost", note: "Drifting snow",     fx: ["snow", "stars"],           bg: "#0b131c", surface: "#121e2b", card: "#18283a", hover: "#21364f", accent: "#7cc4fa", ink: "#08121c", text: "#e6f2ff", muted: "#8fb0d1", warm: "#b8ecff" },
-    { id: "gold-solid",      name: "Solid Gold UI",      note: "Gold shimmer",      fx: ["golddust", "sparkles"],    bg: "#1b1404", surface: "#281e06", card: "#362808", hover: "#47350b", accent: "#ffd23f", ink: "#1c1402", text: "#fff1b8", muted: "#d4b456", warm: "#ffe066" },
-    { id: "diamond-sparkly", name: "Diamond Sparkly",    note: "Diamond glints",    fx: ["sparkles", "stars"],       bg: "#08121c", surface: "#0e1f30", card: "#142b42", hover: "#1c3b59", accent: "#b8ecff", ink: "#06121c", text: "#f0faff", muted: "#9ec9e6", warm: "#ffffff" },
-    { id: "rgb-rainbow",     name: "Moving RGB Rainbow", note: "Spectrum waves",    fx: ["rainbow", "stars"],        bg: "#111018", surface: "#191724", card: "#221f30", hover: "#2e2a40", accent: "#ff5964", ink: "#120c14", text: "#f5f3ff", muted: "#b2a8cc", warm: "#ffd166" }
+    { id: "emerald",         name: "Amazon Emerald",     note: "Canopy fireflies",  fx: ["canopy", "fireflies"],          bg: "#081612", surface: "#0e221c", card: "#142e26", hover: "#1c3f34", accent: "#2fd49b", ink: "#06140f", text: "#d5f5ea", muted: "#7ab5a2", warm: "#ffd23f" },
+    { id: "indigo",          name: "Royal Lye Indigo",   note: "Royal nebula",      fx: ["royal", "aurora", "stars"],     bg: "#0e101d", surface: "#16192c", card: "#1e223b", hover: "#282e4f", accent: "#7c93ff", ink: "#0c0f1d", text: "#e2e6ff", muted: "#929ac7", warm: "#ffd23f" },
+    { id: "sahara",          name: "Sahara Gold",        note: "Golden dunes",      fx: ["dunes", "golddust", "stars"],   bg: "#1c150c", surface: "#281e12", card: "#332617", hover: "#42311e", accent: "#f0b23a", ink: "#1c1409", text: "#faecd4", muted: "#c7ab7c", warm: "#ffc454" },
+    { id: "cyber",           name: "Neon Tokyo Cyber",   note: "Retrowave grid",    fx: ["cybergrid", "meteors", "crt"],  bg: "#0c0b18", surface: "#141226", card: "#1c1936", hover: "#26224a", accent: "#ff5ec4", ink: "#160914", text: "#f3e8ff", muted: "#a996cf", warm: "#42d4f5" },
+    { id: "coral",           name: "Coral Reef Teal",    note: "Sunlit caustics",   fx: ["caustics", "biolum", "waves"],  bg: "#09161a", surface: "#0f2228", card: "#152e36", hover: "#1e404b", accent: "#38d6e8", ink: "#061418", text: "#dcf6fa", muted: "#7eb6c2", warm: "#ffd23f" },
+    { id: "glacial",         name: "Glacial Cryo Frost", note: "Cryo crystals",     fx: ["cryo", "snow", "stars"],        bg: "#0b131c", surface: "#121e2b", card: "#18283a", hover: "#21364f", accent: "#7cc4fa", ink: "#08121c", text: "#e6f2ff", muted: "#8fb0d1", warm: "#b8ecff" },
+    { id: "gold-solid",      name: "Solid Gold UI",      note: "Liquid gold",       fx: ["goldrays", "golddust", "sparkles"], bg: "#1b1404", surface: "#281e06", card: "#362808", hover: "#47350b", accent: "#ffd23f", ink: "#1c1402", text: "#fff1b8", muted: "#d4b456", warm: "#ffe066" },
+    { id: "diamond-sparkly", name: "Diamond Sparkly",    note: "Prism diamonds",    fx: ["diamonds", "sparkles", "stars"], bg: "#08121c", surface: "#0e1f30", card: "#142b42", hover: "#1c3b59", accent: "#b8ecff", ink: "#06121c", text: "#f0faff", muted: "#9ec9e6", warm: "#ffffff" },
+    { id: "rgb-rainbow",     name: "Moving RGB Rainbow", note: "Spectrum prism",    fx: ["rainbow", "stars"],             bg: "#111018", surface: "#191724", card: "#221f30", hover: "#2e2a40", accent: "#ff5964", ink: "#120c14", text: "#f5f3ff", muted: "#b2a8cc", warm: "#ffd166" }
   ];
   const DEFAULT_THEME = "amber";
-  const REACTIVE_FX = new Set([
-    "meteors", "aurora", "borealis", "fireworks",
-    "trippy", "rainbow", "opal", "embers", "biolum", "sparkles"
-  ]);
+  // Calm / cozy themes that intentionally stay serene and non-reactive even on FX: HIGH
+  const CHILL_THEMES = new Set(["amber", "cloud", "frost", "tide", "zone"]);
   const SITES = [
     { id: "pretzels", name: "Pete's Pretzels", url: "https://prod-toastyy.github.io/petes-pretzels/" },
     { id: "fishing",  name: "Fly Fishing",     url: "https://prod-toastyy.github.io/fly-fishing/" }
@@ -114,6 +112,9 @@
 @keyframes toastyy-opal-border{0%,100%{border-color:rgba(184,242,230,.48);box-shadow:0 0 14px rgba(184,242,230,.14)}50%{border-color:rgba(243,198,255,.58);box-shadow:0 0 18px rgba(243,198,255,.18)}}
 @keyframes toastyy-trippy-border{0%{border-color:#d4ff00}33%{border-color:#ff3cf7}66%{border-color:#00f5d4}100%{border-color:#d4ff00}}
 @keyframes toastyy-starlight-border{0%,100%{border-color:rgba(126,249,255,.5);box-shadow:0 0 16px rgba(126,249,255,.16)}50%{border-color:rgba(255,224,130,.58);box-shadow:0 0 20px rgba(255,224,130,.18)}}
+@keyframes toastyy-gold-border{0%,100%{border-color:rgba(255,210,63,.55);box-shadow:0 0 14px rgba(255,210,63,.16)}50%{border-color:rgba(255,243,176,.78);box-shadow:0 0 22px rgba(255,210,63,.28)}}
+@keyframes toastyy-cyber-border{0%,100%{border-color:rgba(255,94,196,.55);box-shadow:0 0 14px rgba(255,94,196,.18)}50%{border-color:rgba(66,212,245,.65);box-shadow:0 0 18px rgba(66,212,245,.22)}}
+@keyframes toastyy-diamond-border{0%,100%{border-color:rgba(184,236,255,.55);box-shadow:0 0 16px rgba(184,236,255,.2)}50%{border-color:rgba(255,255,255,.82);box-shadow:0 0 24px rgba(184,236,255,.35)}}
 html:not([data-fx="off"])[data-ui-theme="rgb-rainbow"],
 html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"],
 html:not([data-fx="off"]) body.theme-rgb-rainbow{
@@ -137,7 +138,9 @@ html:not([data-fx="off"]) body.theme-rgb-rainbow #toastyy-bar{animation:toastyy-
 html:not([data-fx="off"]) body[data-ui-theme="opal"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="opal"] .modal-card{animation:toastyy-opal-border 4.5s ease-in-out infinite}
 html:not([data-fx="off"]) body[data-ui-theme="trippy"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="trippy"] .modal-card{animation:toastyy-trippy-border 4s linear infinite}
 html:not([data-fx="off"]) body[data-ui-theme="starlight"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="starlight"] .modal-card{animation:toastyy-starlight-border 5s ease-in-out infinite}
-html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .modal-card{box-shadow:0 0 16px rgba(184,236,255,.18)}
+html:not([data-fx="off"]) body[data-ui-theme="gold-solid"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="gold-solid"] .modal-card{animation:toastyy-gold-border 4s ease-in-out infinite}
+html:not([data-fx="off"]) body[data-ui-theme="cyber"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="cyber"] .modal-card{animation:toastyy-cyber-border 4.5s ease-in-out infinite}
+html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .modal-card{animation:toastyy-diamond-border 3.8s ease-in-out infinite}
 `;
     return css;
   }
@@ -288,9 +291,10 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     const warm = th && th.warm ? th.warm : "#ffd166";
     const text = th && th.text ? th.text : "#ffffff";
 
-    // Audio reactivity is strictly FX: HIGH ("full") only
+    // Audio reactivity is strictly FX: HIGH ("full") only, and skipped for the 5 calm chill themes
     const a = FX.audio;
-    const reactiveOn = FX.mode === "full" && a.playing && (performance.now() - a.lastAt) < 420;
+    const isChill = Boolean(th && CHILL_THEMES.has(th.id));
+    const reactiveOn = FX.mode === "full" && !isChill && a.playing && (performance.now() - a.lastAt) < 420;
     const rKick = reactiveOn ? a.kick : 0;
     const rBass = reactiveOn ? a.bass : 0;
     const rMid = reactiveOn ? a.mid : 0;
@@ -468,12 +472,320 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       }
     }
 
+    if (FX.names.includes("canopy")) {
+      // Amazon Emerald: swaying translucent rainforest light shafts from canopy above
+      const beams = FX.mode === "low" ? 4 : 7;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const beamAlpha = Math.min(0.24, 0.08 + rMid * 0.07 + rKick * 0.09);
+      for (let i = 0; i < beams; i++) {
+        const bx = FX.w * ((i + 0.5) / beams) + Math.sin(FX.t * 0.35 + i * 1.3) * 34;
+        const bw = (FX.w / beams) * (0.42 + 0.14 * Math.sin(FX.t * 0.6 + i)) * (1 + rBass * 0.25 + rKick * 0.2);
+        const tilt = 40 + Math.sin(FX.t * 0.4 + i) * 28;
+        const g = ctx.createLinearGradient(bx, 0, bx + tilt, FX.h * 0.85);
+        g.addColorStop(0, rgba(accent, beamAlpha));
+        g.addColorStop(0.55, rgba(warm, beamAlpha * 0.42));
+        g.addColorStop(1, rgba(accent, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(bx - bw * 0.4, 0);
+        ctx.lineTo(bx + bw * 0.4, 0);
+        ctx.lineTo(bx + tilt + bw, FX.h * 0.88);
+        ctx.lineTo(bx + tilt - bw * 0.6, FX.h * 0.88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (FX.names.includes("fireflies")) {
+      // Amazon Emerald: glowing neon-emerald & gold rainforest fireflies pulsing on beats
+      const count = FX.mode === "low" ? 20 : 42;
+      const spd = 0.5 + rBass * 0.45 + rKick * 0.7;
+      const glowMult = 1 + rMid * 0.45 + rKick * 0.55;
+      for (let idx = 0; idx < Math.min(count, FX.particles.length); idx++) {
+        const p = FX.particles[idx];
+        p.y -= p.vy * spd * dt;
+        const fx = p.x + Math.sin(FX.t * (0.9 + p.s * 0.4) + p.p) * 30;
+        if (p.y < -20) { p.y = FX.h + 20; p.x = Math.random() * FX.w; }
+        const col = idx % 3 === 0 ? warm : accent;
+        const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(FX.t * (2.2 + p.s) + p.p), 2);
+        const rad = (p.r * 2.2 + 3) * (1 + rKick * 0.35);
+        const g = ctx.createRadialGradient(fx, p.y, 0, fx, p.y, rad);
+        g.addColorStop(0, rgba("#ffffff", Math.min(0.95, 0.72 * pulse * glowMult)));
+        g.addColorStop(0.32, rgba(col, Math.min(0.85, 0.48 * pulse * glowMult)));
+        g.addColorStop(1, rgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(fx - rad, p.y - rad, rad * 2, rad * 2);
+      }
+    }
+
+    if (FX.names.includes("royal")) {
+      // Royal Lye Indigo: deep indigo-violet twilight nebula clouds + golden starburst rings
+      const orbs = FX.mode === "low" ? 3 : 5;
+      const pal = ["#7c93ff", "#b388ff", "#ffd23f", "#64b5f6", "#c77dff"];
+      const rBoost = 1 + rBass * 0.2 + rKick * 0.24;
+      for (let i = 0; i < orbs; i++) {
+        const cx = FX.w * (0.15 + ((i * 0.22 + Math.sin(FX.t * 0.16 + i) * 0.07 + 1) % 0.78));
+        const cy = FX.h * (0.22 + ((i * 0.17 + Math.cos(FX.t * 0.14 + i * 1.2) * 0.08 + 1) % 0.62));
+        const rad = Math.max(FX.w, FX.h) * (0.20 + (i % 3) * 0.06) * rBoost;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, rgba(pal[i % pal.length], Math.min(0.24, 0.10 + rMid * 0.07 + rKick * 0.08)));
+        g.addColorStop(1, rgba(pal[i % pal.length], 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      }
+      // Subtle golden royal star glints
+      const sc = FX.mode === "low" ? 8 : 16;
+      const glint = Math.min(1, rHigh * 0.75 + rKick * 0.55);
+      for (let i = 0; i < Math.min(sc, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        const tw = Math.min(1, Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.4 + p.s) + p.p), 3) + glint * 0.45);
+        if (tw > 0.16) {
+          drawSparkleStar(ctx, p.x, p.y, (3.5 + p.r * 0.85) * (1 + glint * 0.5), i % 2 === 0 ? warm : accent, tw * 0.78);
+        }
+      }
+    }
+
+    if (FX.names.includes("dunes")) {
+      // Sahara Gold: shimmering layered golden desert dune silhouettes + warm heat-haze sun glow
+      const sunX = FX.w * 0.72;
+      const sunY = FX.h * 0.26;
+      const sunR = Math.max(FX.w, FX.h) * (0.24 + rBass * 0.05 + rKick * 0.06);
+      const sg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR);
+      sg.addColorStop(0, rgba(warm, Math.min(0.28, 0.14 + rKick * 0.12 + rMid * 0.05)));
+      sg.addColorStop(0.5, rgba(accent, 0.06 + rBass * 0.04));
+      sg.addColorStop(1, rgba(accent, 0));
+      ctx.fillStyle = sg;
+      ctx.fillRect(sunX - sunR, sunY - sunR, sunR * 2, sunR * 2);
+
+      for (let i = 0; i < 3; i++) {
+        const base = FX.h * (0.72 + i * 0.085);
+        const amp = (14 + i * 7) * (1 + rBass * 0.35 + rKick * 0.3);
+        const len = 320 + i * 110;
+        ctx.beginPath();
+        ctx.moveTo(0, FX.h);
+        for (let x = 0; x <= FX.w; x += 20) {
+          ctx.lineTo(x, base + Math.sin((x / len) * 6.28 + FX.t * (0.22 + i * 0.1) + i * 1.4) * amp);
+        }
+        ctx.lineTo(FX.w, FX.h);
+        ctx.closePath();
+        ctx.fillStyle = rgba(i === 0 ? warm : accent, 0.065 + i * 0.03 + rMid * 0.025);
+        ctx.fill();
+      }
+    }
+
+    if (FX.names.includes("cybergrid")) {
+      // Neon Tokyo Cyber: retrowave scrolling perspective horizon grid + vertical neon data streaks
+      const horizonY = FX.h * 0.56;
+      const glow = Math.min(1, 0.42 + rBass * 0.32 + rKick * 0.48);
+      // Horizon neon sunset glow
+      const hg = ctx.createLinearGradient(0, horizonY - 90, 0, horizonY + 80);
+      hg.addColorStop(0, rgba(accent, 0));
+      hg.addColorStop(0.5, rgba(accent, Math.min(0.32, 0.12 + rKick * 0.16 + rMid * 0.06)));
+      hg.addColorStop(1, rgba(warm, 0));
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, horizonY - 90, FX.w, 170);
+
+      // Perspective horizontal scrolling lines
+      const hLines = FX.mode === "low" ? 7 : 12;
+      const scroll = (FX.t * (0.48 + rBass * 0.35)) % 1;
+      ctx.lineWidth = 1.1 + rKick * 1.1;
+      for (let i = 0; i < hLines; i++) {
+        const p = (i + scroll) / hLines;
+        const y = horizonY + Math.pow(p, 2.2) * (FX.h - horizonY);
+        ctx.strokeStyle = rgba(warm, (0.08 + p * 0.28) * glow);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(FX.w, y);
+        ctx.stroke();
+      }
+      // Perspective radiating vertical grid lines
+      const vLines = FX.mode === "low" ? 9 : 15;
+      const cx = FX.w * 0.5;
+      for (let i = -vLines; i <= vLines; i++) {
+        const xTop = cx + i * (FX.w / vLines) * 0.32;
+        const xBot = cx + i * (FX.w / vLines) * 1.85;
+        ctx.strokeStyle = rgba(accent, 0.18 * glow);
+        ctx.beginPath();
+        ctx.moveTo(xTop, horizonY);
+        ctx.lineTo(xBot, FX.h);
+        ctx.stroke();
+      }
+      // Subtle vertical neon Tokyo rain streaks in upper sky
+      const streaks = FX.mode === "low" ? 10 : 22;
+      const rainSpd = 2.1 + rBass * 1.2 + rKick * 1.8;
+      for (let i = 0; i < Math.min(streaks, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        p.y += p.vy * rainSpd * dt;
+        if (p.y > horizonY) { p.y = -24; p.x = Math.random() * FX.w; }
+        const len = 14 + p.r * 2.5 + rHigh * 14;
+        ctx.strokeStyle = rgba(i % 2 === 0 ? warm : accent, Math.min(0.75, 0.25 + rHigh * 0.35 + rKick * 0.2));
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x, p.y + len);
+        ctx.stroke();
+      }
+    }
+
+    if (FX.names.includes("caustics")) {
+      // Coral Reef Teal: sunlit underwater caustic rays shimmering down from the surface
+      const rays = FX.mode === "low" ? 4 : 8;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const rayA = Math.min(0.24, 0.085 + rMid * 0.075 + rKick * 0.09);
+      for (let i = 0; i < rays; i++) {
+        const x0 = FX.w * ((i + 0.5) / rays) + Math.sin(FX.t * 0.55 + i * 1.7) * 42;
+        const spread = (38 + (i % 3) * 24) * (1 + rBass * 0.3 + rKick * 0.25);
+        const sway = Math.cos(FX.t * 0.45 + i * 1.1) * 56;
+        const g = ctx.createLinearGradient(x0, 0, x0 + sway, FX.h * 0.82);
+        g.addColorStop(0, rgba(accent, rayA));
+        g.addColorStop(0.5, rgba(text, rayA * 0.45));
+        g.addColorStop(1, rgba(accent, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x0 - spread * 0.3, 0);
+        ctx.lineTo(x0 + spread * 0.3, 0);
+        ctx.lineTo(x0 + sway + spread, FX.h * 0.85);
+        ctx.lineTo(x0 + sway - spread * 0.8, FX.h * 0.85);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (FX.names.includes("cryo")) {
+      // Glacial Cryo Frost: icy hexagonal frost prisms & polar aurora haze flaring on highs/kicks
+      const crystals = FX.mode === "low" ? 4 : 8;
+      const glint = Math.min(1, rHigh * 0.7 + rKick * 0.65);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < crystals; i++) {
+        const p = FX.particles[i % FX.particles.length];
+        const cx = p.x;
+        const cy = p.y;
+        const r = (18 + (i % 3) * 14) * (1 + rBass * 0.2 + rKick * 0.32);
+        const rot = FX.t * (0.25 + (i % 3) * 0.1) * (i % 2 === 0 ? 1 : -1) + i;
+        const a = Math.min(0.55, 0.12 + 0.14 * (0.5 + 0.5 * Math.sin(FX.t * 1.3 + i)) + glint * 0.25);
+        ctx.strokeStyle = rgba(i % 2 === 0 ? accent : warm, a);
+        ctx.lineWidth = 1.2 + glint * 1.0;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const ang = rot + (k * Math.PI) / 3;
+          const vx = cx + Math.cos(ang) * r;
+          const vy = cy + Math.sin(ang) * r;
+          if (k === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        // Inner star spokes
+        for (let k = 0; k < 3; k++) {
+          const ang = rot + (k * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(ang) * r, cy - Math.sin(ang) * r);
+          ctx.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    if (FX.names.includes("goldrays")) {
+      // Solid Gold UI: rotating radiant liquid-gold sunbeams + molten shimmer halo
+      const cx = FX.w * 0.5;
+      const cy = FX.h * 0.42;
+      const maxR = Math.hypot(FX.w, FX.h) * 0.78;
+      const rays = FX.mode === "low" ? 6 : 12;
+      const alpha = Math.min(0.24, 0.075 + rMid * 0.065 + rKick * 0.095);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < rays; i++) {
+        const ang = (i / rays) * Math.PI * 2 + FX.t * (0.12 + rBass * 0.1);
+        const span = (Math.PI / rays) * (0.38 + rKick * 0.18);
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
+        g.addColorStop(0, rgba(warm, alpha * 1.4));
+        g.addColorStop(0.5, rgba(accent, alpha * 0.65));
+        g.addColorStop(1, rgba(accent, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, maxR, ang - span, ang + span);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (FX.names.includes("diamonds")) {
+      // Diamond Sparkly: faceted icy crystal diamonds with crisp prismatic refraction flares
+      const count = FX.mode === "low" ? 6 : 14;
+      const glint = Math.min(1, rHigh * 0.85 + rKick * 0.65);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < Math.min(count, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        const tw = Math.min(1, Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.7 + p.s * 0.6) + p.p), 2) + glint * 0.5);
+        if (tw < 0.15) continue;
+        const r = (7 + p.r * 1.6) * (1 + glint * 0.45);
+        const hue = (195 + Math.sin(FX.t * 1.8 + i) * 45 + rHigh * 40) % 360;
+        ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 100%, 84%, ${(tw * 0.68).toFixed(3)})`;
+        ctx.fillStyle = `hsla(${hue.toFixed(0)}, 100%, 92%, ${(tw * 0.16).toFixed(3)})`;
+        ctx.lineWidth = 1.2 + glint * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - r * 1.35);
+        ctx.lineTo(p.x + r * 0.85, p.y);
+        ctx.lineTo(p.x, p.y + r * 1.35);
+        ctx.lineTo(p.x - r * 0.85, p.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (FX.names.includes("matrix")) {
+      // Phosphor Green: subtle falling phosphor terminal streaks surging on beats
+      const count = FX.mode === "low" ? 14 : 30;
+      const spd = 1.5 + rBass * 1.1 + rKick * 1.8;
+      for (let i = 0; i < Math.min(count, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        p.y += p.vy * spd * dt;
+        if (p.y > FX.h + 40) { p.y = -30; p.x = Math.random() * FX.w; }
+        const len = 18 + p.r * 4 + rKick * 18;
+        const g = ctx.createLinearGradient(p.x, p.y - len, p.x, p.y);
+        g.addColorStop(0, rgba(accent, 0));
+        g.addColorStop(1, rgba(accent, Math.min(0.75, 0.24 + rHigh * 0.25 + rKick * 0.28)));
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - len);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
+    }
+
+    if (FX.names.includes("lightning")) {
+      // Storm Cloud: atmospheric distant lightning sheet flash on strong kicks (FX: HIGH)
+      if (reactiveOn && rKick > 0.36) {
+        const lx = FX.w * (0.2 + ((Math.sin(FX.t * 17) * 0.5 + 0.5) * 0.6));
+        const ly = FX.h * 0.22;
+        const lr = Math.max(FX.w, FX.h) * (0.35 + rKick * 0.22);
+        const lg = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+        lg.addColorStop(0, rgba("#e6f4ff", Math.min(0.32, rKick * 0.32)));
+        lg.addColorStop(0.5, rgba(accent, rKick * 0.14));
+        lg.addColorStop(1, rgba(accent, 0));
+        ctx.fillStyle = lg;
+        ctx.fillRect(0, 0, FX.w, FX.h);
+      }
+    }
+
     if (FX.names.includes("clouds")) {
       for (const c of FX.clouds) {
-        c.x += c.v * dt;
+        c.x += c.v * (1 + rBass * 0.35) * dt;
         if (c.x - c.r > FX.w) c.x = -c.r;
         const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
-        g.addColorStop(0, rgba(text, c.a));
+        g.addColorStop(0, rgba(text, c.a + rKick * 0.04));
         g.addColorStop(1, rgba(text, 0));
         ctx.fillStyle = g;
         ctx.fillRect(c.x - c.r, c.y - c.r, c.r * 2, c.r * 2);
@@ -482,17 +794,20 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 
     if (FX.names.includes("stars")) {
       ctx.fillStyle = text;
+      const starBoost = rHigh * 0.35 + rKick * 0.25;
       for (const s of FX.stars) {
-        ctx.globalAlpha = 0.18 + 0.5 * (0.5 + 0.5 * Math.sin(FX.t * s.s + s.p));
-        ctx.fillRect(s.x, s.y, s.r, s.r);
+        ctx.globalAlpha = Math.min(1, 0.18 + 0.5 * (0.5 + 0.5 * Math.sin(FX.t * s.s + s.p)) + starBoost);
+        const sz = s.r * (1 + rKick * 0.35);
+        ctx.fillRect(s.x, s.y, sz, sz);
       }
       ctx.globalAlpha = 1;
     }
 
     if (FX.names.includes("waves")) {
+      const waveBoost = 1 + rBass * 0.55 + rKick * 0.65;
       for (let i = 0; i < 3; i++) {
         const base = FX.h * (0.78 + i * 0.07);
-        const amp = 9 + i * 6;
+        const amp = (9 + i * 6) * waveBoost;
         const len = 240 + i * 90;
         ctx.beginPath();
         ctx.moveTo(0, FX.h);
@@ -501,21 +816,23 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         }
         ctx.lineTo(FX.w, FX.h);
         ctx.closePath();
-        ctx.fillStyle = rgba(accent, 0.05 + i * 0.025);
+        ctx.fillStyle = rgba(accent, Math.min(0.24, 0.05 + i * 0.025 + rMid * 0.04 + rKick * 0.05));
         ctx.fill();
       }
     }
 
     if (FX.names.includes("lanterns")) {
+      const lSpd = 0.45 + rBass * 0.35 + rKick * 0.55;
+      const lGlow = 1 + rMid * 0.35 + rKick * 0.45;
       for (const p of FX.particles) {
-        p.y -= p.vy * 0.45 * dt;
+        p.y -= p.vy * lSpd * dt;
         const swayX = p.x + Math.sin(FX.t * p.s + p.p) * 18;
         if (p.y < -30) { p.y = FX.h + 25; p.x = Math.random() * FX.w; }
-        const rad = p.r * 2.6;
+        const rad = p.r * 2.6 * (1 + rKick * 0.28);
         const pulse = 0.55 + 0.45 * Math.sin(FX.t * p.s * 1.4 + p.p);
         const g = ctx.createRadialGradient(swayX, p.y, 0, swayX, p.y, rad);
-        g.addColorStop(0, rgba(warm, 0.42 * pulse));
-        g.addColorStop(0.45, rgba(accent, 0.2 * pulse));
+        g.addColorStop(0, rgba(warm, Math.min(0.85, 0.42 * pulse * lGlow)));
+        g.addColorStop(0.45, rgba(accent, Math.min(0.6, 0.2 * pulse * lGlow)));
         g.addColorStop(1, rgba(accent, 0));
         ctx.fillStyle = g;
         ctx.fillRect(swayX - rad, p.y - rad, rad * 2, rad * 2);
@@ -565,26 +882,29 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     }
 
     if (FX.names.includes("golddust")) {
+      const gdSpd = 0.35 + rBass * 0.45 + rKick * 0.7;
+      const gdBoost = rHigh * 0.35 + rKick * 0.3;
       for (const p of FX.particles) {
-        p.y -= p.vy * 0.35 * dt;
-        p.x += Math.sin(FX.t * p.s + p.p) * 8 * dt;
+        p.y -= p.vy * gdSpd * dt;
+        p.x += Math.sin(FX.t * p.s + p.p) * (8 + rMid * 14) * dt;
         if (p.y < -10) { p.y = FX.h + 10; p.x = Math.random() * FX.w; }
-        const a = 0.18 + 0.52 * (0.5 + 0.5 * Math.sin(FX.t * p.s * 2 + p.p));
+        const a = Math.min(1, 0.18 + 0.52 * (0.5 + 0.5 * Math.sin(FX.t * p.s * 2 + p.p)) + gdBoost);
         ctx.fillStyle = rgba(warm, a);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(1.2, p.r * 0.42), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, Math.max(1.2, p.r * 0.42) * (1 + rKick * 0.4), 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
     if (FX.names.includes("snow")) {
+      const sSpd = 0.75 + rBass * 0.35 + rKick * 0.55;
       for (const p of FX.particles) {
-        p.y += p.vy * 0.75 * dt;
-        p.x += Math.sin(FX.t * p.s + p.p) * 16 * dt;
+        p.y += p.vy * sSpd * dt;
+        p.x += Math.sin(FX.t * p.s + p.p) * (16 + rMid * 18) * dt;
         if (p.y > FX.h + 12) { p.y = -10; p.x = Math.random() * FX.w; }
-        ctx.fillStyle = rgba(text, 0.35);
+        ctx.fillStyle = rgba(text, Math.min(0.85, 0.35 + rHigh * 0.32 + rKick * 0.2));
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(1.1, p.r * 0.42), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, Math.max(1.1, p.r * 0.42) * (1 + rHigh * 0.35), 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -764,10 +1084,8 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     THEMES,
     isMobile: isMobileDevice,
     isReactive(idOrTheme) {
-      const t = typeof idOrTheme === "string"
-        ? THEMES.find((x) => x.id === idOrTheme)
-        : idOrTheme;
-      return Boolean(t && Array.isArray(t.fx) && t.fx.some((name) => REACTIVE_FX.has(name)));
+      const id = typeof idOrTheme === "string" ? idOrTheme : (idOrTheme && idOrTheme.id);
+      return Boolean(id && !CHILL_THEMES.has(id));
     },
     formatThemeLabel(idOrTheme, opts) {
       const t = typeof idOrTheme === "string"
@@ -779,7 +1097,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         const req = opts && opts.lockReason ? ` (${opts.lockReason})` : "";
         return `\uD83D\uDD12 ${name}${req}`;
       }
-      return API.isReactive(t || idOrTheme) ? `${name} \u00B7 Reactive` : name;
+      return name;
     },
     setAudioPulse(sample) {
       const a = FX.audio;
