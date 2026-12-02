@@ -515,6 +515,40 @@
     }
   `;
 
+  function getParentShell() {
+    try {
+      if (window.parent && window.parent !== window && window.parent.ToastyyShell) {
+        return window.parent.ToastyyShell;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function useRootMusicPath() {
+    if (getParentShell() || (typeof window !== "undefined" && window.ToastyyShell)) return true;
+    if (location.protocol === "file:") return false;
+    const p = location.pathname || "/";
+    return /^\/(fly-fishing|petes-pretzels)(\/|$)/i.test(p);
+  }
+
+  function resolveMusicSrc(src) {
+    const s = String(src || "");
+    if (!s) return "";
+    if (/^(https?:|blob:|data:|\/)/i.test(s)) return s;
+    if (/^music\//i.test(s) && useRootMusicPath()) {
+      return "/" + s;
+    }
+    return s;
+  }
+
+  function normalizeTrackKey(src) {
+    try {
+      return decodeURI(String(src || "")).replace(/^\/+/, "").toLowerCase();
+    } catch (_) {
+      return String(src || "").replace(/^\/+/, "").toLowerCase();
+    }
+  }
+
   function shuffleArray(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
@@ -525,7 +559,7 @@
   }
 
   function prettifyTrackName(pathOrFile) {
-    const base = String(pathOrFile || "").replace(/^music\//i, "").replace(/\.mp3$/i, "");
+    const base = String(pathOrFile || "").replace(/^\/?music\//i, "").replace(/\.mp3$/i, "");
     return base
       .replace(/[_-]+/g, " ")
       .replace(/\b\w/g, (ch) => ch.toUpperCase());
@@ -560,7 +594,7 @@
 
     if (Array.isArray(sourceList) && sourceList.length) {
       return sourceList.map((item) => ({
-        src: item.src,
+        src: resolveMusicSrc(item.src),
         label: item.label || prettifyTrackName(item.src),
         zoneId: item.zoneId !== undefined ? item.zoneId : "default",
         zoneName: item.zoneName || ""
@@ -575,7 +609,8 @@
 
     for (const z of zones) {
       const tracks = Array.isArray(z.tracks) ? z.tracks : [];
-      for (const src of tracks) {
+      for (const rawSrc of tracks) {
+        const src = resolveMusicSrc(rawSrc);
         if (seen.has(src)) continue;
         seen.add(src);
         out.push({
@@ -591,8 +626,9 @@
 
   function buildBeatsBank() {
     return shuffleArray(BEATS_FILES).map((filename) => ({
-      src: encodeURI(`music/${filename}`),
-      label: filename.replace(/\.mp3$/i, "")
+      src: resolveMusicSrc(encodeURI(`music/${filename}`)),
+      label: filename.replace(/\.mp3$/i, ""),
+      filename
     }));
   }
 
@@ -626,6 +662,9 @@
   let mounted = false;
   let pendingZoneCall = null;
   let pendingSrcCall = null;
+  let pendingSubscribers = [];
+  let pendingPulseTarget = null;
+  let pendingBarVisible = null;
   let deckApi = null;
 
   function mountDeck(host) {
@@ -771,6 +810,25 @@
     let xyNormX = 0;
     let xyNormY = 0;
     let draggingXY = false;
+    let barVisible = true;
+    let customPulseTarget = null;
+    const listeners = new Set();
+
+    function emitState(event = "update") {
+      for (const fn of listeners) {
+        try { fn(event); } catch (_) {}
+      }
+    }
+
+    function sendAudioPulse(sample) {
+      if (typeof customPulseTarget === "function") {
+        try { customPulseTarget(sample); } catch (_) {}
+        return;
+      }
+      if (window.ToastyyFX && typeof window.ToastyyFX.setAudioPulse === "function") {
+        window.ToastyyFX.setAudioPulse(sample);
+      }
+    }
 
     function savePrefs() {
       try {
@@ -1070,8 +1128,8 @@
             this.wetGain.gain.value = 0;
 
             this.analyser = this.actx.createAnalyser();
-            this.analyser.fftSize = isMobileDeck() ? 256 : 512;
-            this.analyser.smoothingTimeConstant = 0.22;
+            this.analyser.fftSize = isMobileDeck() ? 512 : 1024;
+            this.analyser.smoothingTimeConstant = 0.16;
             this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
             this.timeData = new Uint8Array(this.analyser.fftSize);
 
@@ -1121,6 +1179,7 @@
         volSlider.value = String(state.volume);
       }
       syncPlayButtonsUI();
+      emitState("volume");
     }
 
     function updateModePills() {
@@ -1379,6 +1438,7 @@
       } else {
         syncPlayButtonsUI();
       }
+      emitState("track");
     }
 
     function pickAmbientIndexForZone(zoneId, { avoidCurrent = false } = {}) {
@@ -1424,14 +1484,15 @@
       }
       if (listDropdown.classList.contains("open")) renderList();
       savePrefs();
+      emitState("mode");
     }
 
     function refreshAmbientBank(newTracks) {
       if (!cfg.modes.includes("ambient")) return;
-      const prevSrc = banks.ambient[state.index.ambient] ? banks.ambient[state.index.ambient].src : null;
+      const prevSrc = banks.ambient[state.index.ambient] ? normalizeTrackKey(banks.ambient[state.index.ambient].src) : null;
       if (Array.isArray(newTracks) && newTracks.length) {
         banks.ambient = newTracks.map((item) => ({
-          src: item.src,
+          src: resolveMusicSrc(item.src),
           label: item.label || prettifyTrackName(item.src),
           zoneId: item.zoneId !== undefined ? item.zoneId : "default",
           zoneName: item.zoneName || ""
@@ -1439,18 +1500,25 @@
       } else {
         banks.ambient = buildAmbientBank(cfg);
       }
-      const keptIdx = prevSrc ? banks.ambient.findIndex((t) => t.src === prevSrc) : -1;
+      const keptIdx = prevSrc ? banks.ambient.findIndex((t) => normalizeTrackKey(t.src) === prevSrc) : -1;
       state.index.ambient = keptIdx >= 0 ? keptIdx : 0;
       if (listDropdown.classList.contains("open") && state.mode === "ambient") {
         renderList();
       }
+      emitState("bank");
     }
 
-    function selectTrackBySrc(src, { mode = "ambient", autoplay = false } = {}) {
+    function selectTrackBySrc(src, { mode = "ambient", autoplay = false, force = false } = {}) {
       if (!cfg.modes.includes(mode)) return false;
       const bank = banks[mode] || [];
-      const idx = bank.findIndex((t) => t.src === src || decodeURI(t.src) === src);
+      const targetKey = normalizeTrackKey(src);
+      const idx = bank.findIndex((t) => normalizeTrackKey(t.src) === targetKey);
       if (idx < 0) return false;
+      // Never interrupt an already-playing song on passive game boot calls
+      if (!audio.paused && !autoplay && !force) {
+        if (state.mode !== mode) state.index[mode] = idx;
+        return true;
+      }
       state.index[mode] = idx;
       if (state.mode !== mode) return true;
       const shouldPlay = autoplay && state.hasGesture && !state.userPaused && !state.muted && !document.hidden;
@@ -1458,7 +1526,7 @@
       return true;
     }
 
-    function onZoneChange(zoneId, { forceNewTrack = false } = {}) {
+    function onZoneChange(zoneId, { forceNewTrack = false, isTravel = false } = {}) {
       if (!cfg.modes.includes("ambient")) return;
       state.activeZoneId = zoneId || (banks.ambient[0] && banks.ambient[0].zoneId) || "pier";
       const curTrack = banks.ambient[state.index.ambient];
@@ -1466,6 +1534,12 @@
 
       if (state.mode !== "ambient") {
         if (!sameZone) state.index.ambient = pickAmbientIndexForZone(state.activeZoneId);
+        return;
+      }
+
+      // If another track is already playing (e.g. carried over from Pete's Pretzels or Home),
+      // don't interrupt it unless the player explicitly traveled to a new zone.
+      if (!audio.paused && !forceNewTrack && !isTravel) {
         return;
       }
 
@@ -1621,12 +1695,13 @@
       audio.currentTime = (Number(seek.value) / 100) * audio.duration;
     });
 
-    audio.addEventListener("play", () => { syncPlayButtonsUI(); syncEqLoop(); });
-    audio.addEventListener("pause", () => { syncPlayButtonsUI(); syncEqLoop(); });
+    audio.addEventListener("play", () => { syncPlayButtonsUI(); syncEqLoop(); emitState("play"); });
+    audio.addEventListener("pause", () => { syncPlayButtonsUI(); syncEqLoop(); emitState("pause"); });
     audio.addEventListener("timeupdate", () => {
       if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
       seek.value = (audio.currentTime / audio.duration) * 100;
       timeReadout.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
+      emitState("time");
     });
     audio.addEventListener("ended", () => {
       if (state.mode === "ambient") {
@@ -1745,6 +1820,7 @@
       const tonePct = Math.round(xyNormY * 100);
       xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;
       xyToneReadout.textContent = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
+      emitState("xy");
     }
 
     function updateXYFromClient(clientX, clientY) {
@@ -1822,6 +1898,7 @@
       cfg.valEl.textContent = cfg.format(clamped);
       if (userInitiated) meter.ensureGraph();
       meter.setFxParam(cfg.id, clamped);
+      emitState("fx");
     }
 
     function resetAllKnobs(userInitiated = false) {
@@ -1908,13 +1985,11 @@
     function pushIdleFxPulse() {
       fxPrevLow = 0;
       fxLowSlow = 0;
-      if (window.ToastyyFX && typeof window.ToastyyFX.setAudioPulse === "function") {
-        window.ToastyyFX.setAudioPulse({ playing: false });
-      }
+      sendAudioPulse({ playing: false });
     }
 
     function sampleFxAudioPulse(now) {
-      if (!isFxFull() || !window.ToastyyFX || typeof window.ToastyyFX.setAudioPulse !== "function") return;
+      if (!isFxFull()) return;
       const playing = !audio.paused && !state.muted && state.volume > 0;
       if (!playing || !meter.analyser || !meter.freqData || !meter.actx || meter.actx.state !== "running") {
         pushIdleFxPulse();
@@ -1925,10 +2000,10 @@
       const n = f.length;
       const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-      // Bass / kick (~40-220Hz), scales cleanly for 256 (mobile) & 512 (desktop) FFT
-      const low = n <= 128
-        ? (f[1] * 0.65 + f[2] * 0.35) / 255
-        : (f[1] * 0.40 + f[2] * 0.38 + f[3] * 0.22) / 255;
+      // Bass / kick (~43-215Hz), scales cleanly for 512 (mobile, n=256) & 1024 (desktop, n=512) FFT
+      const low = n <= 256
+        ? (f[1] * 0.45 + f[2] * 0.38 + f[3] * 0.17) / 255
+        : (f[1] * 0.24 + f[2] * 0.34 + f[3] * 0.24 + f[4] * 0.12 + f[5] * 0.06) / 255;
       const rise = low - fxPrevLow;
       fxPrevLow = low;
       fxLowSlow = fxLowSlow * 0.88 + low * 0.12;
@@ -1936,13 +2011,13 @@
       const over = low - fxLowSlow;
 
       let kick = 0;
-      if (now - fxLastHitAt >= 90 && low >= 0.16 && rise > 0.008 && over > Math.max(0.02, fxPeakRef * 0.045)) {
+      if (now - fxLastHitAt >= 85 && low >= 0.16 && rise > 0.008 && over > Math.max(0.02, fxPeakRef * 0.045)) {
         fxLastHitAt = now;
         kick = Math.max(0.35, c01(over / (fxPeakRef * 0.38)));
       }
 
-      const mStart = n <= 128 ? 2 : 4;
-      const mEnd = Math.min(n - 1, n <= 128 ? 10 : 18);
+      const mStart = n <= 256 ? 3 : 6;
+      const mEnd = Math.min(n - 1, n <= 256 ? 15 : 30);
       let mSum = 0;
       for (let i = mStart; i <= mEnd; i++) mSum += f[i];
       const midRaw = mSum / Math.max(1, mEnd - mStart + 1) / 255;
@@ -1950,7 +2025,7 @@
       const mid = Math.pow(c01(midRaw / fxMidPeak), 1.4);
 
       const hStart = mEnd + 1;
-      const hEnd = Math.min(n - 1, Math.floor(n * 0.6));
+      const hEnd = Math.min(n - 1, Math.floor(n * 0.52));
       let hSum = 0;
       for (let i = hStart; i <= hEnd; i++) hSum += f[i];
       const highRaw = hSum / Math.max(1, hEnd - hStart + 1) / 255;
@@ -1958,7 +2033,7 @@
       const high = Math.pow(c01(highRaw / fxHighPeak), 1.4);
 
       const vol = Math.max(0, Math.min(1, state.volume / 100));
-      window.ToastyyFX.setAudioPulse({
+      sendAudioPulse({
         playing: true,
         kick: kick * vol,
         bass: c01(low / fxPeakRef) * vol,
@@ -1966,6 +2041,112 @@
         high: high * vol,
         loudness: c01((low * 0.5 + mid * 0.3 + high * 0.2)) * vol
       });
+    }
+
+    // Dedicated high-precision onset detector for the Homepage 808-reactive ASCII logo
+    const homeMeterState = {
+      prevLow: 0, peakRef: 0.65, lastHitAt: 0, punchEnv: 0, lowSlow: 0,
+      midPeak: 0.25, highPeak: 0.15, midEnv: 0, highEnv: 0,
+      highSlow: 0, highPrev: 0, lastHighHitAt: 0, highHitEnv: 0
+    };
+
+    function readHomeMeter(now = performance.now()) {
+      const hm = homeMeterState;
+      const idle = (playing) => ({ beatSpike: 0, bassHit: 0, loudness: 0, mid: 0, high: 0, highHit: 0, playing });
+      if (audio.paused) {
+        hm.punchEnv = 0; hm.prevLow = 0; hm.lowSlow = 0;
+        hm.midEnv = 0; hm.highEnv = 0; hm.highHitEnv = 0;
+        return idle(false);
+      }
+      const vol = state.muted || state.volume <= 0 ? 0 : Math.max(0, Math.min(1, state.volume / 100));
+      if (vol <= 0.001) {
+        hm.punchEnv = 0; hm.midEnv = 0; hm.highEnv = 0; hm.highHitEnv = 0;
+        return idle(true);
+      }
+      if (meter.analyser && meter.freqData && meter.timeData && meter.actx && meter.actx.state === "running") {
+        meter.analyser.getByteFrequencyData(meter.freqData);
+        meter.analyser.getByteTimeDomainData(meter.timeData);
+        const f = meter.freqData;
+        const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+        const halfFft = f.length <= 256;
+        const low = halfFft
+          ? (f[1] * 0.45 + f[2] * 0.38 + f[3] * 0.17) / 255
+          : (f[1] * 0.24 + f[2] * 0.34 + f[3] * 0.24 + f[4] * 0.12 + f[5] * 0.06) / 255;
+        const rise = low - hm.prevLow;
+        hm.prevLow = low;
+        hm.lowSlow = hm.lowSlow * 0.90 + low * 0.10;
+        hm.peakRef = Math.max(low, hm.peakRef * 0.997, 0.30);
+        const over = low - hm.lowSlow;
+
+        let beatSpike = 0;
+        if (
+          now - hm.lastHitAt >= 75 &&
+          low >= 0.15 &&
+          rise > 0.007 &&
+          over > Math.max(0.020, hm.peakRef * 0.04)
+        ) {
+          hm.lastHitAt = now;
+          const strength = clamp01(over / (hm.peakRef * 0.38));
+          beatSpike = Math.max(0.35, strength) * vol;
+          hm.punchEnv = Math.max(hm.punchEnv, beatSpike);
+        } else {
+          hm.punchEnv *= 0.82;
+          if (hm.punchEnv < 0.015) hm.punchEnv = 0;
+        }
+
+        const mStart = halfFft ? 3 : 6;
+        const mEnd = Math.min(f.length - 1, halfFft ? 15 : 30);
+        let mSum = 0;
+        for (let i = mStart; i <= mEnd; i++) mSum += f[i];
+        const midRaw = mSum / Math.max(1, mEnd - mStart + 1) / 255;
+        hm.midPeak = Math.max(midRaw, hm.midPeak * 0.998, 0.12);
+        const midLvl = Math.pow(clamp01(midRaw / hm.midPeak), 1.5);
+        hm.midEnv = midLvl > hm.midEnv ? midLvl : hm.midEnv * 0.86 + midLvl * 0.14;
+
+        const hStart = mEnd + 1;
+        const hEnd = Math.min(f.length - 1, halfFft ? 130 : 260);
+        let hSum = 0;
+        for (let i = hStart; i <= hEnd; i++) hSum += f[i];
+        const highRaw = hSum / Math.max(1, hEnd - hStart + 1) / 255;
+        hm.highPeak = Math.max(highRaw, hm.highPeak * 0.998, 0.08);
+        const highLvl = Math.pow(clamp01(highRaw / hm.highPeak), 1.5);
+        hm.highEnv = highLvl > hm.highEnv ? highLvl : hm.highEnv * 0.84 + highLvl * 0.16;
+
+        const highRise = highRaw - hm.highPrev;
+        hm.highPrev = highRaw;
+        hm.highSlow = hm.highSlow * 0.88 + highRaw * 0.12;
+        const highOver = highRaw - hm.highSlow;
+        if (
+          now - hm.lastHighHitAt >= 60 &&
+          highRise > 0.004 &&
+          highOver > Math.max(0.008, hm.highPeak * 0.10)
+        ) {
+          hm.lastHighHitAt = now;
+          hm.highHitEnv = Math.max(hm.highHitEnv, Math.max(0.3, clamp01(highOver / (hm.highPeak * 0.5))));
+        } else {
+          hm.highHitEnv *= 0.80;
+          if (hm.highHitEnv < 0.015) hm.highHitEnv = 0;
+        }
+
+        let sqSum = 0;
+        for (let i = 0; i < meter.timeData.length; i++) {
+          const centered = (meter.timeData[i] - 128) / 128;
+          sqSum += centered * centered;
+        }
+        const rms = Math.sqrt(sqSum / meter.timeData.length);
+        const loudness = Math.min(1, rms * 2.2) * vol;
+
+        return {
+          beatSpike,
+          bassHit: hm.punchEnv,
+          loudness,
+          mid: hm.midEnv * vol,
+          high: hm.highEnv * vol,
+          highHit: hm.highHitEnv * vol,
+          playing: true
+        };
+      }
+      return idle(true);
     }
 
     function refreshThemeColors() {
@@ -1978,6 +2159,7 @@
     }
 
     function isEqVisible() {
+      if (!barVisible) return false;
       if (window.innerWidth <= 768 && !host.classList.contains("mobile-open")) return false;
       return true;
     }
@@ -2007,7 +2189,7 @@
       }
       eqRaf = requestAnimationFrame(renderEq);
 
-      if (fxFull && now - lastPulseMs >= 40) {
+      if (fxFull && barVisible && now - lastPulseMs >= 40) {
         lastPulseMs = now;
         sampleFxAudioPulse(now);
       }
@@ -2022,7 +2204,7 @@
 
       const hasFreq = playing && meter.analyser && meter.freqData &&
         meter.actx && meter.actx.state === "running";
-      if (hasFreq && !fxFull) meter.analyser.getByteFrequencyData(meter.freqData);
+      if (hasFreq && !(fxFull && barVisible)) meter.analyser.getByteFrequencyData(meter.freqData);
 
       for (let i = 0; i < eqBarCount; i++) {
         let target = 0.12;
@@ -2047,11 +2229,11 @@
     }
 
     function syncEqLoop() {
-      const shouldRun = !audio.paused && !document.hidden && !isFxOff() && (isEqVisible() || isFxFull());
+      const shouldRun = !audio.paused && !document.hidden && !isFxOff() && (isEqVisible() || (barVisible && isFxFull()));
       if (!shouldRun) {
         if (eqRaf) { cancelAnimationFrame(eqRaf); eqRaf = 0; }
         drawStaticEq();
-        pushIdleFxPulse();
+        if (barVisible) pushIdleFxPulse();
         return;
       }
       refreshThemeColors();
@@ -2079,12 +2261,130 @@
       setVolume,
       toggleMute,
       readMeter,
+      readHomeMeter,
       getBassLevel,
       getMode: () => state.mode,
       isMuted: () => state.muted,
-      isPlaying: () => !audio.paused
+      isPlaying: () => !audio.paused,
+      getAudioElement: () => audio,
+      getMeter: () => ({
+        analyser: meter.analyser,
+        freqData: meter.freqData,
+        timeData: meter.timeData,
+        actx: meter.actx,
+        punchEnv: homeMeterState.punchEnv
+      }),
+      getState() {
+        const bank = activeBank();
+        const curIdx = state.index[state.mode] || 0;
+        return {
+          mode: state.mode,
+          playing: !audio.paused,
+          muted: state.muted,
+          volume: state.volume,
+          userPaused: state.userPaused,
+          index: curIdx,
+          track: bank[curIdx] || null,
+          bank,
+          beatsBank: banks.beats,
+          ambientBank: banks.ambient,
+          beatsIndex: state.index.beats || 0,
+          ambientIndex: state.index.ambient || 0,
+          currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+          duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+          xyNormX,
+          xyNormY,
+          rate: computeTargetRate(xyNormX),
+          fxParams: { ...meter.fxParams }
+        };
+      },
+      subscribe(fn) {
+        if (typeof fn === "function") listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      togglePlay() { togglePlayPause(); },
+      prevTrack() {
+        state.hasGesture = true;
+        selectTrack((state.index[state.mode] || 0) - 1, !audio.paused && !state.userPaused);
+      },
+      nextTrack() {
+        state.hasGesture = true;
+        selectTrack((state.index[state.mode] || 0) + 1, !audio.paused && !state.userPaused);
+      },
+      seekToPct(pct) {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+        audio.currentTime = (clamped / 100) * audio.duration;
+        seek.value = clamped;
+        timeReadout.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
+        emitState("time");
+      },
+      setXY(nx, ny, opts) {
+        applyXYPad(nx, ny, opts || {});
+      },
+      setFxKnob(id, norm, userInitiated = false) {
+        const found = knobConfigs.find((c) => c.id === id);
+        if (found) setKnobValue(found, norm, userInitiated);
+      },
+      resetFx(userInitiated = false) {
+        resetAllKnobs(userInitiated);
+      },
+      selectBeatIndex(index, autoplay = true) {
+        state.hasGesture = true;
+        if (autoplay) {
+          state.userPaused = false;
+          if (state.muted) {
+            state.muted = false;
+            if (state.volume <= 0) state.volume = 50;
+            applyOutputGain(true);
+          }
+        }
+        if (state.mode !== "beats" && cfg.modes.includes("beats")) {
+          state.mode = "beats";
+          updateModePills();
+        }
+        selectTrack(index, autoplay);
+        savePrefs();
+      },
+      selectTrackInCurrentMode(index, autoplay = true) {
+        state.hasGesture = true;
+        if (autoplay) {
+          state.userPaused = false;
+          if (state.muted) {
+            state.muted = false;
+            if (state.volume <= 0) state.volume = 50;
+            applyOutputGain(true);
+          }
+        }
+        selectTrack(index, autoplay);
+        savePrefs();
+      },
+      closeAllDropdowns,
+      setBarVisible(visible) {
+        barVisible = Boolean(visible);
+        if (!barVisible) closeAllDropdowns();
+        else requestAnimationFrame(updatePillMarquee);
+        syncEqLoop();
+      },
+      setPulseTarget(fn) {
+        customPulseTarget = typeof fn === "function" ? fn : null;
+      },
+      refreshThemeColors
     };
 
+    if (pendingSubscribers.length) {
+      for (const fn of pendingSubscribers) listeners.add(fn);
+      pendingSubscribers = [];
+    }
+    if (pendingPulseTarget !== null) {
+      customPulseTarget = pendingPulseTarget;
+      pendingPulseTarget = null;
+    }
+    if (pendingBarVisible !== null) {
+      barVisible = pendingBarVisible;
+      pendingBarVisible = null;
+      syncEqLoop();
+    }
     if (pendingZoneCall) {
       const { zoneId, opts } = pendingZoneCall;
       pendingZoneCall = null;
@@ -2096,10 +2396,106 @@
     } else if (cfg.modes.includes("ambient") && typeof sound !== "undefined" && sound.currentZoneId) {
       onZoneChange(sound.currentZoneId);
     }
+    emitState("ready");
+  }
+
+  // If running inside a game iframe hosted by the persistent toastyy.art shell,
+  // proxy directly to the shell's single continuous music engine (zero audio interruption).
+  const parentShell = getParentShell();
+  if (parentShell) {
+    const getParentDeck = () => {
+      try { return window.parent && window.parent.ToastyyMusicDeck ? window.parent.ToastyyMusicDeck : null; }
+      catch (_) { return null; }
+    };
+
+    window.ToastyyMusicDeck = {
+      onZoneChange(zoneId, opts) {
+        const d = getParentDeck();
+        if (d) d.onZoneChange(zoneId, opts);
+      },
+      refreshAmbientBank(tracks) {
+        const d = getParentDeck();
+        if (d) d.refreshAmbientBank(tracks);
+      },
+      selectTrackBySrc(src, opts) {
+        const d = getParentDeck();
+        return d ? d.selectTrackBySrc(src, opts) : false;
+      },
+      onUserGesture() {
+        const d = getParentDeck();
+        if (d) d.onUserGesture();
+      },
+      switchMode(mode, opts) {
+        const d = getParentDeck();
+        if (d) d.switchMode(mode, opts);
+      },
+      setVolume(pct) {
+        const d = getParentDeck();
+        if (d) d.setVolume(pct);
+      },
+      toggleMute() {
+        const d = getParentDeck();
+        if (d) d.toggleMute();
+      },
+      readMeter() {
+        const d = getParentDeck();
+        return d ? d.readMeter() : { bassHit: 0, loudness: 0, playing: false };
+      },
+      getBassLevel() {
+        const d = getParentDeck();
+        return d ? d.getBassLevel() : 0;
+      },
+      getMode() {
+        const d = getParentDeck();
+        return d ? d.getMode() : "ambient";
+      },
+      isMuted() {
+        const d = getParentDeck();
+        return d ? d.isMuted() : false;
+      },
+      isPlaying() {
+        const d = getParentDeck();
+        return d ? d.isPlaying() : false;
+      }
+    };
+
+    // Sync this game's ambient track bank to the shell deck once game scripts finish initializing
+    const syncFrameAmbientBank = () => {
+      const d = getParentDeck();
+      if (!d) return;
+      const frameCfg = getConfig();
+      const tracks = buildAmbientBank(frameCfg);
+      if (tracks && tracks.length) {
+        d.refreshAmbientBank(tracks);
+      }
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => setTimeout(syncFrameAmbientBank, 0), { once: true });
+    } else {
+      setTimeout(syncFrameAmbientBank, 0);
+    }
+
+    // Forward first pointer/key gesture inside iframe to unlock parent shell audio synchronously
+    const forwardFirstGesture = () => {
+      const d = getParentDeck();
+      if (d) d.onUserGesture();
+      window.removeEventListener("pointerdown", forwardFirstGesture);
+      window.removeEventListener("keydown", forwardFirstGesture);
+    };
+    window.addEventListener("pointerdown", forwardFirstGesture, { passive: true });
+    window.addEventListener("keydown", forwardFirstGesture, { passive: true });
+    return;
   }
 
   // Expose proxy API immediately so calls before ToastyyFX.init() are queued cleanly
-  window.ToastyyMusicDeck = {
+  const proxyMethods = [
+    "readHomeMeter", "getAudioElement", "getMeter", "getState", "subscribe",
+    "togglePlay", "prevTrack", "nextTrack", "seekToPct", "setXY", "setFxKnob",
+    "resetFx", "selectBeatIndex", "selectTrackInCurrentMode", "closeAllDropdowns",
+    "setBarVisible", "setPulseTarget", "refreshThemeColors"
+  ];
+
+  const apiProxy = {
     onZoneChange(zoneId, opts) {
       if (deckApi) deckApi.onZoneChange(zoneId, opts);
       else pendingZoneCall = { zoneId, opts };
@@ -2138,8 +2534,33 @@
     },
     isPlaying() {
       return deckApi ? deckApi.isPlaying() : false;
+    },
+    isReady() {
+      return Boolean(deckApi);
     }
   };
+
+  for (const name of proxyMethods) {
+    apiProxy[name] = (...args) => (deckApi && typeof deckApi[name] === "function" ? deckApi[name](...args) : undefined);
+  }
+  apiProxy.subscribe = (fn) => {
+    if (deckApi) return deckApi.subscribe(fn);
+    if (typeof fn === "function") pendingSubscribers.push(fn);
+    return () => {
+      if (deckApi) return;
+      pendingSubscribers = pendingSubscribers.filter((x) => x !== fn);
+    };
+  };
+  apiProxy.setPulseTarget = (fn) => {
+    if (deckApi) deckApi.setPulseTarget(fn);
+    else pendingPulseTarget = typeof fn === "function" ? fn : null;
+  };
+  apiProxy.setBarVisible = (v) => {
+    if (deckApi) deckApi.setBarVisible(v);
+    else pendingBarVisible = Boolean(v);
+  };
+
+  window.ToastyyMusicDeck = apiProxy;
 
   const existingSlot = document.getElementById("toastyy-bar-deck");
   if (existingSlot) {

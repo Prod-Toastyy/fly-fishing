@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fly Fishing — Cozy Idle & Cast</title>
+  <script>
+    (function () {
+      var h = (location.hostname || "").toLowerCase();
+      if (h === "prod-toastyy.github.io" || h === "fishing.toastyy.art") {
+        location.replace("https://toastyy.art/fly-fishing/" + location.search + location.hash);
+      }
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
 
@@ -158,8 +166,8 @@
   </main>
 
   <footer class="site-foot">
-    <span>&gt; fly fishing • a <a href="https://toastyy.art">toastyy.art</a> game</span>
-    <span><a href="https://prod-toastyy.github.io/petes-pretzels/">pete's pretzels</a> • <a href="https://toastyy.art">home</a></span>
+    <span>&gt; fly fishing • a <a href="/" data-toastyy-route="home">toastyy.art</a> game</span>
+    <span><a href="/petes-pretzels/" data-toastyy-route="pretzels">pete's pretzels</a> • <a href="/" data-toastyy-route="home">home</a></span>
   </footer>
 
   <!-- Toast Notification Container -->

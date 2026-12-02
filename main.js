@@ -84,12 +84,12 @@ class FlyFishingGame {
     this.updateCastButtons();
   }
 
-  applyZoneTheme(zoneId) {
+  applyZoneTheme(zoneId, opts = {}) {
     const zone = getZoneById(zoneId);
     document.body.classList.remove("theme-pier", "theme-pond", "theme-lake", "theme-river", "theme-coast", "theme-ocean");
     document.body.classList.add(zone.themeClass);
     document.getElementById("zone-badge").textContent = zone.name;
-    sound.playZoneMusic(zoneId);
+    sound.playZoneMusic(zoneId, opts);
   }
 
   showToast(msg) {
@@ -769,7 +769,7 @@ class FlyFishingGame {
         actionBtn.addEventListener("click", () => {
           GameState.currentZone = zone.id;
           this.resetFishingPhase();
-          this.applyZoneTheme(zone.id);
+          this.applyZoneTheme(zone.id, { isTravel: true });
           this.renderAll();
           document.getElementById("modal-travel").classList.add("hidden");
           this.showToast(`Arrived at ${zone.name}!`);
@@ -1014,6 +1014,11 @@ class FlyFishingGame {
     if (nextTitle !== this._lastTabTitle) {
       this._lastTabTitle = nextTitle;
       document.title = nextTitle;
+      try {
+        if (window.parent && window.parent !== window && window.parent.ToastyyShell && typeof window.parent.ToastyyShell.setTitle === "function") {
+          window.parent.ToastyyShell.setTitle(nextTitle);
+        }
+      } catch (_) {}
     }
   }
 

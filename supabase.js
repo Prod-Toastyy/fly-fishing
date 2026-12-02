@@ -6,8 +6,43 @@
 const SUPABASE_URL = "https://eefwqgonvdcvtghnaacr.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVlZndxZ29udmRjdnRnaG5hYWNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzMTkyNzAsImV4cCI6MjExMDg5NTI3MH0.xgaJykpiB8oeGUi1Gg1Bs_qaIn_zVurfm_Yr5ycjYps";
 const SUPABASE_JS_SRC = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
+const SHARED_AUTH_STORAGE_KEY = "toastyy_auth_v1";
+const LEGACY_AUTH_STORAGE_KEYS = [
+  "sb-eefwqgonvdcvtghnaacr-auth-token",
+  "toastyy_home_auth_v1",
+  "petes_pretzels_cloud_auth_v1"
+];
 const CLOUD_SAVES_TABLE = "fishing_saves";
 const CLOUD_PUSH_MIN_INTERVAL_MS = 20000;
+
+function migrateSharedFishingAuthStorage() {
+  try {
+    const existing = localStorage.getItem(SHARED_AUTH_STORAGE_KEY);
+    if (existing && existing.length > 20) return;
+    for (const k of LEGACY_AUTH_STORAGE_KEYS) {
+      const v = localStorage.getItem(k);
+      if (v && v.length > 20) {
+        localStorage.setItem(SHARED_AUTH_STORAGE_KEY, v);
+        break;
+      }
+    }
+  } catch (_) {}
+}
+
+function clearSharedFishingAuthStorage() {
+  try {
+    localStorage.removeItem(SHARED_AUTH_STORAGE_KEY);
+    for (const k of LEGACY_AUTH_STORAGE_KEYS) localStorage.removeItem(k);
+  } catch (_) {}
+}
+
+function notifyShellAuthChange(reason) {
+  try {
+    if (window.parent && window.parent !== window && window.parent.ToastyyShell && typeof window.parent.ToastyyShell.notifyAuthChange === "function") {
+      window.parent.ToastyyShell.notifyAuthChange(reason);
+    }
+  } catch (_) {}
+}
 
 const CloudSave = {
   client: null,
@@ -100,11 +135,13 @@ const CloudSave = {
           throw new Error("Supabase client unavailable.");
         }
 
+        migrateSharedFishingAuthStorage();
         this.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           auth: {
             persistSession: true,
             autoRefreshToken: true,
-            detectSessionInUrl: false
+            detectSessionInUrl: false,
+            storageKey: SHARED_AUTH_STORAGE_KEY
           }
         });
 
@@ -171,6 +208,7 @@ const CloudSave = {
     this.user = data && data.user ? data.user : null;
     this.session = data && data.session ? data.session : null;
     this._notifyChange();
+    notifyShellAuthChange("signed_up");
     return data;
   },
 
@@ -181,6 +219,7 @@ const CloudSave = {
     this.user = data && data.user ? data.user : null;
     this.session = data && data.session ? data.session : null;
     this._notifyChange();
+    notifyShellAuthChange("signed_in");
     return data;
   },
 
@@ -197,11 +236,13 @@ const CloudSave = {
         console.error("[cloud] Sign out error:", e);
       }
     }
+    clearSharedFishingAuthStorage();
     this.user = null;
     this.session = null;
     this.lastSyncedAt = 0;
     this.setStatus("Cloud: Signed Out", "offline");
     this._notifyChange();
+    notifyShellAuthChange("signed_out");
   },
 
   async loadFromCloud() {

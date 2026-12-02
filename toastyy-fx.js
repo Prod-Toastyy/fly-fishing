@@ -48,13 +48,58 @@
   // Calm / cozy themes that intentionally stay serene and non-reactive even on FX: HIGH
   const CHILL_THEMES = new Set(["amber", "cloud", "frost", "tide", "zone"]);
   const SITES = [
-    { id: "pretzels", name: "Pete's Pretzels", url: "https://prod-toastyy.github.io/petes-pretzels/" },
-    { id: "fishing",  name: "Fly Fishing",     url: "https://prod-toastyy.github.io/fly-fishing/" }
+    { id: "pretzels", name: "Pete's Pretzels", path: "/petes-pretzels/", url: "https://toastyy.art/petes-pretzels/" },
+    { id: "fishing",  name: "Fly Fishing",     path: "/fly-fishing/",    url: "https://toastyy.art/fly-fishing/" }
   ];
   const COOKIE_THEME = "toastyy_theme";
   const COOKIE_FX = "toastyy_fx";
+  const THEME_TS_KEY = "toastyy_theme_ts_v1";
   const DEV_UNLOCK_KEY = "toastyy_dev_all_v1";
   const DEV_CODE_HASH = "95b31c2d";
+
+  function getParentShell() {
+    try {
+      if (window.parent && window.parent !== window && window.parent.ToastyyShell) {
+        return window.parent.ToastyyShell;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function getActiveShell() {
+    if (window.ToastyyShell) return window.ToastyyShell;
+    return getParentShell();
+  }
+
+  function isUnifiedOrigin() {
+    if (getActiveShell()) return true;
+    const h = location.hostname || "";
+    return h === "toastyy.art" || h === "www.toastyy.art" || h === "localhost" || h === "127.0.0.1";
+  }
+
+  function getRouteHref(route) {
+    const useRelative = isUnifiedOrigin();
+    if (route === "home") return useRelative ? "/" : "https://toastyy.art/";
+    const site = SITES.find((s) => s.id === route);
+    if (!site) return useRelative ? "/" : "https://toastyy.art/";
+    return useRelative ? site.path : site.url;
+  }
+
+  function resolveRouteFromHref(href) {
+    if (!href) return null;
+    try {
+      const u = new URL(href, location.href);
+      const host = u.hostname.toLowerCase();
+      const sameOrigin = u.origin === location.origin;
+      const isToastyy = host === "toastyy.art" || host === "www.toastyy.art" || host === "prod-toastyy.github.io";
+      if (!sameOrigin && !isToastyy) return null;
+      const p = u.pathname.replace(/\/+$/, "") || "/";
+      if (p === "/fly-fishing" || p === "/fly-fishing/index.html" || p === "/fly-fishing/game.html") return "fishing";
+      if (p === "/petes-pretzels" || p === "/petes-pretzels/index.html" || p === "/petes-pretzels/game.html") return "pretzels";
+      if ((p === "/" || p === "/index.html") && (host === "toastyy.art" || host === "www.toastyy.art" || sameOrigin)) return "home";
+    } catch (_) {}
+    return null;
+  }
 
   function fnv1aHex(str) {
     let v = 2166136261 >>> 0;
@@ -179,7 +224,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
 
   /* ---------- animated background ---------- */
   const FX = {
-    canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null,
+    canvas: null, ctx: null, raf: 0, last: 0, t: 0, names: [], mode: "full", theme: null, paused: false,
     stars: [], meteors: [], clouds: [], nextMeteor: 2,
     particles: [], rockets: [], bursts: [], nextRocket: 0.6,
     audio: {
@@ -274,7 +319,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
   }
 
   function frame(ts) {
-    if (FX.mode === "off" || !FX.names.length || document.hidden) {
+    if (FX.mode === "off" || FX.paused || !FX.names.length || document.hidden) {
       FX.raf = 0;
       return;
     }
@@ -1033,56 +1078,133 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     FX.raf = 0;
     syncDomFx();
     if (!FX.canvas) return;
-    const visible = FX.mode !== "off" && FX.names.length > 0;
+    const visible = !FX.paused && FX.mode !== "off" && FX.names.length > 0;
     FX.canvas.style.display = visible ? "block" : "none";
     const crt = document.querySelector(".toastyy-crt");
-    if (crt) crt.style.display = FX.mode === "full" && FX.names.includes("crt") ? "block" : "none";
+    if (crt) crt.style.display = !FX.paused && FX.mode === "full" && FX.names.includes("crt") ? "block" : "none";
     if (!visible) {
       if (FX.ctx && FX.canvas.width && FX.canvas.height) {
         FX.ctx.clearRect(0, 0, FX.canvas.width, FX.canvas.height);
       }
-      FX.canvas.width = 0;
-      FX.canvas.height = 0;
-      FX.w = 0;
-      FX.h = 0;
-      clearFxArrays();
+      if (FX.mode === "off" || !FX.names.length) {
+        FX.canvas.width = 0;
+        FX.canvas.height = 0;
+        FX.w = 0;
+        FX.h = 0;
+        clearFxArrays();
+      }
       return;
     }
     if (!FX.canvas.width || !FX.canvas.height || FX.w !== window.innerWidth || FX.h !== window.innerHeight) {
       resizeFx();
-    } else {
+    } else if (!FX.stars.length && !FX.particles.length) {
       seedFx();
     }
     FX.last = 0;
-    if (!document.hidden) FX.raf = requestAnimationFrame(frame);
+    if (!document.hidden && !FX.paused) FX.raf = requestAnimationFrame(frame);
   }
 
   /* ---------- nav bar ---------- */
-  function mountBar(current) {
+  function mountBar(current, opts) {
+    if (getParentShell()) return; // outer persistent shell already mounts #toastyy-bar
     if (document.getElementById("toastyy-bar")) return;
     const bar = document.createElement("div");
     bar.id = "toastyy-bar";
-    const links = SITES.map((s) => `<a href="${s.url}" class="${s.id === current ? "is-current" : ""}">${s.name}</a>`).join("");
+    const links = SITES.map((s) =>
+      `<a href="${getRouteHref(s.id)}" data-toastyy-route="${s.id}" class="${s.id === current ? "is-current" : ""}">${s.name}</a>`
+    ).join("");
     bar.innerHTML =
       `<div class="tb-nav">` +
-        `<a class="tb-brand${current === "home" ? " is-current" : ""}" href="https://toastyy.art">toastyy.art</a>` +
+        `<a class="tb-brand${current === "home" ? " is-current" : ""}" data-toastyy-route="home" href="${getRouteHref("home")}">toastyy.art</a>` +
         `<div class="tb-menu"><button type="button" class="tb-games">Games ▾</button><div class="tb-pop">${links}</div></div>` +
         `<a href="https://soundcloud.com/cheftoasty" target="_blank" rel="noopener">My Music</a>` +
       `</div>` +
       `<span class="tb-spacer"></span>` +
       `<div id="toastyy-bar-deck" class="tb-deck" aria-label="Music Player"></div>`;
-    document.body.insertBefore(bar, document.body.firstChild);
+    if (opts && opts.barTarget) {
+      opts.barTarget.appendChild(bar);
+    } else {
+      document.body.insertBefore(bar, document.body.firstChild);
+    }
     const menu = bar.querySelector(".tb-menu");
     bar.querySelector(".tb-games").addEventListener("click", (e) => { e.stopPropagation(); menu.classList.toggle("open"); });
+    bar.addEventListener("click", (e) => {
+      const a = e.target && e.target.closest ? e.target.closest("a[data-toastyy-route]") : null;
+      if (!a) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const shell = getActiveShell();
+      if (shell && typeof shell.navigate === "function") {
+        e.preventDefault();
+        menu.classList.remove("open");
+        shell.navigate(a.dataset.toastyyRoute);
+      }
+    });
     document.addEventListener("click", () => menu.classList.remove("open"));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.classList.remove("open"); });
     window.dispatchEvent(new CustomEvent("toastyy-bar-mounted", { detail: { bar, deckSlot: bar.querySelector("#toastyy-bar-deck") } }));
+  }
+
+  let frameBridgeBound = false;
+  function bindFrameShellBridge() {
+    const shell = getParentShell();
+    if (!shell || frameBridgeBound) return;
+    frameBridgeBound = true;
+    document.addEventListener("pointerdown", () => {
+      try { if (typeof shell.closeBarMenus === "function") shell.closeBarMenus(); } catch (_) {}
+    }, { passive: true, capture: true });
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      if (a.target && a.target !== "_self" && a.target !== "_top") return;
+      const route = a.dataset.toastyyRoute || resolveRouteFromHref(a.getAttribute("href"));
+      if (route && typeof shell.navigate === "function") {
+        e.preventDefault();
+        shell.navigate(route);
+      }
+    });
   }
 
   /* ---------- public API ---------- */
   const API = {
     THEMES,
     isMobile: isMobileDevice,
+    inShell() { return Boolean(getParentShell()); },
+    getShell: getActiveShell,
+    getThemeTimestamp() {
+      try { return Number(localStorage.getItem(THEME_TS_KEY)) || 0; } catch (_) { return 0; }
+    },
+    setPaused(paused) {
+      const next = Boolean(paused);
+      if (FX.paused === next) return;
+      FX.paused = next;
+      startFx();
+    },
+    setCurrentRoute(route) {
+      const bar = document.getElementById("toastyy-bar");
+      if (!bar) return;
+      bar.querySelectorAll("a[data-toastyy-route]").forEach((a) => {
+        a.classList.toggle("is-current", a.dataset.toastyyRoute === route);
+      });
+    },
+    closeBarMenus() {
+      const bar = document.getElementById("toastyy-bar");
+      if (!bar) return;
+      bar.querySelectorAll(".tb-menu.open").forEach((m) => m.classList.remove("open"));
+    },
+    applyBarThemeOverride(vars) {
+      const bar = document.getElementById("toastyy-bar");
+      if (!bar) return;
+      const keys = [
+        "--hud-bg", "--bg-surface", "--bg-card", "--bg-card-hover",
+        "--accent", "--accent-strong", "--accent-ink",
+        "--text-main", "--text-muted", "--border-subtle", "--border-strong", "--bg-page"
+      ];
+      for (const k of keys) {
+        if (vars && vars[k]) bar.style.setProperty(k, vars[k]);
+        else bar.style.removeProperty(k);
+      }
+    },
     isReactive(idOrTheme) {
       const id = typeof idOrTheme === "string" ? idOrTheme : (idOrTheme && idOrTheme.id);
       return Boolean(id && !CHILL_THEMES.has(id));
@@ -1148,13 +1270,21 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     },
     setTheme(id, opts) {
       const t = THEMES.find((x) => x.id === id) || THEMES[0];
-      if (!opts || opts.persist !== false) writeValue(COOKIE_THEME, t.id);
+      const persist = !opts || opts.persist !== false;
+      if (persist) {
+        writeValue(COOKIE_THEME, t.id);
+        try { localStorage.setItem(THEME_TS_KEY, String(Date.now())); } catch (_) {}
+      }
       for (const el of [document.documentElement, document.body]) {
         if (t.bg) el.dataset.uiTheme = t.id; else delete el.dataset.uiTheme;
       }
       FX.theme = t;
       FX.names = t.fx || [];
       startFx();
+      const shell = getParentShell();
+      if (shell && typeof shell.onFrameThemeChange === "function" && (!opts || opts.syncShell !== false)) {
+        try { shell.onFrameThemeChange(t.id, { persist, nativeVars: null }); } catch (_) {}
+      }
     },
     setBgOnly(id) {
       const t = id ? THEMES.find((x) => x.id === id) : null;
@@ -1183,6 +1313,10 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       writeValue(DEV_UNLOCK_KEY, "1");
       API.unlockTheme("northern-lights");
       window.dispatchEvent(new CustomEvent("toastyy-dev-unlock", { detail: { unlocked: true } }));
+      const shell = getParentShell();
+      if (shell && typeof shell.onFrameDevUnlock === "function") {
+        try { shell.onFrameDevUnlock(true); } catch (_) {}
+      }
       return true;
     },
     devLock() {
@@ -1191,6 +1325,10 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       document.cookie = `${DEV_UNLOCK_KEY}=;path=/;max-age=0;SameSite=Lax${dom}`;
       API.lockTheme("northern-lights");
       window.dispatchEvent(new CustomEvent("toastyy-dev-unlock", { detail: { unlocked: false } }));
+      const shell = getParentShell();
+      if (shell && typeof shell.onFrameDevUnlock === "function") {
+        try { shell.onFrameDevUnlock(false); } catch (_) {}
+      }
       return true;
     },
     bindDevTrigger(el) {
@@ -1239,9 +1377,14 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     setFx(mode, opts) {
       const next = (mode === "off" || mode === "low" || mode === "full") ? mode : API.getDefaultFx();
       FX.mode = next;
-      if (!opts || opts.persist !== false) writeValue(COOKIE_FX, next);
+      const persist = !opts || opts.persist !== false;
+      if (persist) writeValue(COOKIE_FX, next);
       startFx();
       window.dispatchEvent(new CustomEvent("toastyy-fx-change", { detail: { mode: next } }));
+      const shell = getParentShell();
+      if (shell && typeof shell.onFrameFxChange === "function" && (!opts || opts.syncShell !== false)) {
+        try { shell.onFrameFxChange(next, { persist }); } catch (_) {}
+      }
     },
     init(opts) {
       opts = opts || {};
@@ -1271,18 +1414,20 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         let rz = 0;
         window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(resizeFx, 150); });
         document.addEventListener("visibilitychange", () => {
-          if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
+          if (document.hidden || FX.paused) { cancelAnimationFrame(FX.raf); FX.raf = 0; }
           else if (FX.mode !== "off" && FX.names.length && !FX.raf) { FX.last = 0; FX.raf = requestAnimationFrame(frame); }
         });
-        if (FX.mode !== "off" && FX.names.length) resizeFx();
+        if (FX.mode !== "off" && FX.names.length && !FX.paused) resizeFx();
         else { FX.canvas.width = 0; FX.canvas.height = 0; FX.canvas.style.display = "none"; }
       }
 
-      if (opts.mountBar !== false) {
-        mountBar(opts.current || "");
+      if (getParentShell()) {
+        bindFrameShellBridge();
+      } else if (opts.mountBar !== false) {
+        mountBar(opts.current || "", opts);
       }
       if (manageTheme) {
-        API.setTheme(API.getTheme(), { persist: false });
+        API.setTheme(API.getTheme(), { persist: false, syncShell: false });
       }
     }
   };
