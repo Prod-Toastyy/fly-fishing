@@ -103,8 +103,8 @@ const FISHING_ACHIEVEMENTS = [
     id: "all_research",
     icon: "🔬",
     title: "Tackle Engineer",
-    desc: "Complete all 5 Research Workshop projects.",
-    check: (s) => Array.isArray(s.researched) && s.researched.length >= 5
+    desc: "Complete all Research Workshop projects.",
+    check: (s) => Array.isArray(s.researched) && s.researched.length >= (typeof RESEARCH_CATALOG !== "undefined" ? RESEARCH_CATALOG.length : 10)
   },
   {
     id: "earn_10k",

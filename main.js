@@ -53,9 +53,10 @@ class FlyFishingGame {
   initState() {
     const loaded = loadGameFromLocal();
     if (loaded) {
-      const offlineCatches = computeOfflineProgress();
-      if (offlineCatches > 0) {
-        this.showToast(`Welcome back! Nets hauled ${offlineCatches} fish while away.`);
+      const offline = computeOfflineProgress();
+      if (offline && offline.caught > 0) {
+        const lvNote = offline.leveledUp ? ` (Leveled up to Lv. ${offline.newLevel}!)` : "";
+        this.showToast(`Welcome back! Nets hauled ${offline.caught} fish (+${offline.xpGained.toLocaleString()} XP)${lvNote}`);
       }
       saveGameToLocal();
     }
@@ -141,7 +142,8 @@ class FlyFishingGame {
     const metaEl = document.createElement("div");
     metaEl.className = "catch-meta";
     const displayVal = Math.round(rec.value * getSellMultiplier() * 100) / 100;
-    metaEl.innerHTML = `${rec.lengthIn.toFixed(1)}" &bull; <b>+$${displayVal.toFixed(2)}</b>`;
+    const xpHtml = rec.xp ? ` &bull; <span class="xp-gain-tag">+${rec.xp.toLocaleString()} XP</span>` : "";
+    metaEl.innerHTML = `${rec.lengthIn.toFixed(1)}" &bull; <b>+$${displayVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>${xpHtml}`;
     info.append(rarityEl, nameEl, metaEl);
     card.append(art, info);
 
@@ -387,18 +389,25 @@ class FlyFishingGame {
   }
 
   handlePrestigeReset() {
-    const earnedPearls = Math.floor(GameState.totalCaughtRun / 25);
+    const earnedPearls = getPendingPrestigePearls();
     if (earnedPearls <= 0) {
-      this.showToast("Catch at least 25 fish this run to earn Pearls.");
+      this.showToast("Reach Lv. 15 or catch 900+ fish this run to earn Pearls.");
       return;
     }
-    if (!confirm(`Reset run progress for +${earnedPearls} Mastery Pearls?`)) return;
-    const keepPearls = GameState.pearls + earnedPearls;
+    const nextPearls = GameState.pearls + earnedPearls;
+    if (!confirm(
+      `Prestige for +${earnedPearls} Mastery Pearls?\n\n` +
+      `Your Level (back to Lv. 1), Cash, Gear, Boats & Research reset.\n` +
+      `You keep Collection Book, Achievements, Themes & Pearls.\n` +
+      `New Pearl bonus: +${nextPearls * 20}% XP & +${nextPearls * 10}% Cash!`
+    )) return;
+    const keepPearls = nextPearls;
     const keepBook = GameState.book;
     const keepOptions = GameState.options;
     const keepAllTime = GameState.totalCaughtAllTime;
     const keepLifetimeEarnings = GameState.lifetimeEarnings || 0;
     const keepBestCatchValue = GameState.bestCatchValue || 0;
+    const keepHighestLevel = Math.max(GameState.highestLevelAllTime || 1, getAnglerLevel());
     const keepDiscoveredZones = Array.isArray(GameState.discoveredZones)
       ? Array.from(new Set([...GameState.discoveredZones, ...(GameState.unlockedZones || [])]))
       : ["pier"];
@@ -409,6 +418,7 @@ class FlyFishingGame {
 
     GameState = createDefaultState();
     GameState.pearls = keepPearls;
+    GameState.highestLevelAllTime = keepHighestLevel;
     GameState.book = keepBook;
     GameState.options = keepOptions;
     GameState.totalCaughtAllTime = keepAllTime;
@@ -428,7 +438,7 @@ class FlyFishingGame {
     this.renderAll();
     window.FishingAchievements?.check(false);
     this.company.checkNewTrophyThemes();
-    this.showToast(`Prestiged for +${earnedPearls} Pearls!`);
+    this.showToast(`Prestiged for +${earnedPearls} Pearls! (+${keepPearls * 20}% XP, +${keepPearls * 10}% Cash)`);
   }
 
   handleHardReset() {
@@ -495,14 +505,15 @@ class FlyFishingGame {
 
   triggerBite() {
     GameState.currentZone = normalizeZoneId(GameState.currentZone);
-    const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+    const baitRare = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
       ? GameState.activeBaitBonus.rareMult
       : 1.0;
+    const luckMult = baitRare * getLevelLuckMultiplier();
     this.hookedCatch = rollFishCatch(
       GameState.currentZone,
       this.activeCastBand.valueMult,
-      rareBoost,
-      rareBoost
+      luckMult,
+      luckMult
     );
     if (!this.hookedCatch) {
       this.phase = FISHING_PHASE.IDLE;
@@ -521,12 +532,41 @@ class FlyFishingGame {
     this.updateCastButtons();
   }
 
+  handleXpResult(xpRes) {
+    if (!xpRes || !xpRes.leveledUp) return;
+    sound.playSfx("levelup");
+    const lv = xpRes.newLevel;
+    const valBonusPct = Math.round((lv - 1) * 2);
+    if (lv >= MAX_ANGLER_LEVEL) {
+      this.showToast(`MAX LEVEL! Angler Lv. ${MAX_ANGLER_LEVEL} Mastered (+${valBonusPct}% Catch Value)!`);
+    } else {
+      const milestoneZone = FISHING_ZONES.find((z) => z.requiredLevel === lv);
+      if (milestoneZone) {
+        const hasBoat = getCurrentBoatTier() >= milestoneZone.requiredBoatTier;
+        const reqBoat = getBoatByTier(milestoneZone.requiredBoatTier);
+        const zoneMsg = hasBoat
+          ? `${milestoneZone.name} is now open in Travel!`
+          : `Buy ${reqBoat.name} to sail to ${milestoneZone.name}!`;
+        this.showToast(`LEVEL UP! Angler Lv. ${lv} — ${zoneMsg}`);
+      } else {
+        this.showToast(`LEVEL UP! Angler Lv. ${lv} (+${valBonusPct}% Catch Value)`);
+      }
+    }
+    if (xpRes.newlyUnlockedZones && xpRes.newlyUnlockedZones.length) {
+      this.company?.renderThemeDropdown();
+      window.FishingAchievements?.check(false);
+    }
+    this.renderShop();
+    this.renderResearch();
+  }
+
   reelInHookedFish() {
     if (!this.hookedCatch) return;
     const pole = getEquippedPole();
     const poleMult = pole.valueMult || 1.0;
     const sellMult = getSellMultiplier();
-    const pearlMult = 1 + GameState.pearls * 0.05;
+    const pearlMult = getPearlCashMultiplier();
+    const levelMult = getLevelValueMultiplier();
     const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
       ? GameState.activeBaitBonus.valueBonus
       : 1.0;
@@ -538,14 +578,20 @@ class FlyFishingGame {
     const finalLen = Number(this.hookedCatch.lengthIn.toFixed(1));
     const baseCatchVal = Math.max(
       1,
-      Math.round(this.hookedCatch.value * poleMult * pearlMult * baitBonus * 100) / 100
+      Math.round(this.hookedCatch.value * poleMult * pearlMult * levelMult * baitBonus * 100) / 100
     );
     const soldVal = Math.max(1, Math.round(baseCatchVal * sellMult * 100) / 100);
+    const xpGained = computeCatchXp(this.hookedCatch, {
+      active: true,
+      castBandId: this.activeCastBand ? this.activeCastBand.id : "yellow"
+    });
+    const xpRes = awardAnglerXp(xpGained);
 
     const catchRecord = {
       id: this.hookedCatch.species.id,
       name: this.hookedCatch.species.name,
       value: baseCatchVal,
+      xp: xpGained,
       lengthIn: finalLen,
       isShiny: this.hookedCatch.isShiny,
       rarity: this.hookedCatch.species.rarity
@@ -574,6 +620,7 @@ class FlyFishingGame {
     }
 
     sound.playSfx("catch");
+    this.handleXpResult(xpRes);
     this.waterScene.kickRod(0.7);
     const caughtSpecies = this.hookedCatch.species;
     const rarityColor = (RARITY_CONFIG[caughtSpecies.rarity] || RARITY_CONFIG.common).color;
@@ -608,8 +655,6 @@ class FlyFishingGame {
 
   buyShopItem(item) {
     if (!isShopItemUnlocked(item)) return;
-    if (GameState.cash < item.cost) return;
-
     const owned = isShopItemOwned(item);
     if (item.category !== "baits" && owned) {
       if (item.category === "poles") {
@@ -620,6 +665,11 @@ class FlyFishingGame {
       }
       return;
     }
+    if (!isShopItemLevelMet(item)) {
+      this.showToast(`Requires Angler Lv. ${item.reqLevel} to buy ${item.name}.`);
+      return;
+    }
+    if (GameState.cash < item.cost) return;
 
     GameState.cash = Math.round((GameState.cash - item.cost) * 100) / 100;
 
@@ -644,20 +694,13 @@ class FlyFishingGame {
         this.castDial.markDirty();
       }
       if (item.category === "boats") {
-        const newTier = getCurrentBoatTier();
-        if (!Array.isArray(GameState.discoveredZones)) GameState.discoveredZones = ["pier"];
-        for (const z of FISHING_ZONES) {
-          if (z.requiredBoatTier <= newTier) {
-            if (!GameState.unlockedZones.includes(z.id)) {
-              GameState.unlockedZones.push(z.id);
-            }
-            if (!GameState.discoveredZones.includes(z.id)) {
-              GameState.discoveredZones.push(z.id);
-            }
-          }
-        }
+        const unlockedNow = syncUnlockedZonesFromProgress();
         this.company?.renderThemeDropdown();
-        this.showToast(`Bought ${item.name}! New waters & themes unlocked.`);
+        if (unlockedNow.length) {
+          this.showToast(`Bought ${item.name}! ${unlockedNow.map((z) => z.name).join(", ")} & themes unlocked!`);
+        } else {
+          this.showToast(`Bought ${item.name}!`);
+        }
       } else {
         this.showToast(`Purchased ${item.name}!`);
       }
@@ -671,6 +714,10 @@ class FlyFishingGame {
   buyResearch(res) {
     if (isResearched(res.id)) return;
     if (res.prereq && !isResearched(res.prereq)) return;
+    if (!isResearchLevelMet(res)) {
+      this.showToast(`Requires Angler Lv. ${res.reqLevel} to research ${res.name}.`);
+      return;
+    }
     if (GameState.cash < res.cost) return;
 
     GameState.cash = Math.round((GameState.cash - res.cost) * 100) / 100;
@@ -685,20 +732,26 @@ class FlyFishingGame {
     const listEl = document.getElementById("travel-list");
     listEl.innerHTML = "";
     const boatTier = getCurrentBoatTier();
+    const curLevel = getAnglerLevel();
 
     for (const zone of FISHING_ZONES) {
-      const unlocked = boatTier >= zone.requiredBoatTier || GameState.unlockedZones.includes(zone.id);
+      const unlocked = isZoneUnlocked(zone);
       const isCurrent = GameState.currentZone === zone.id;
       const reqBoat = getBoatByTier(zone.requiredBoatTier);
+      const reqLv = zone.requiredLevel || 1;
+      const boatOk = boatTier >= zone.requiredBoatTier;
+      const levelOk = curLevel >= reqLv;
 
       const row = document.createElement("div");
       row.className = "travel-item";
 
       const info = document.createElement("div");
+      const lvBadge = `<span class="${levelOk ? "req-pill-met" : "req-pill-locked"}">${levelOk ? "✓" : "🔒"} Lv. ${reqLv}</span>`;
+      const boatBadge = `<span class="${boatOk ? "req-pill-met" : "req-pill-locked"}">${boatOk ? "✓" : "🔒"} ${reqBoat.name}</span>`;
       info.innerHTML =
-        `<strong>${zone.name}</strong> <span class="pill">${zone.valueMult}x Value</span>` +
+        `<strong>${zone.name}</strong> <span class="pill">${zone.valueMult}x Value</span> <span class="pill">${zone.baseXp || 12} Base XP</span>` +
         `<div class="module-desc">${zone.desc}</div>` +
-        `<div class="fish-stats">Requires: Boat Tier ${zone.requiredBoatTier} (${reqBoat.name})</div>`;
+        `<div class="fish-stats">Requires: ${lvBadge} &bull; ${boatBadge}</div>`;
 
       const actionBtn = document.createElement("button");
       actionBtn.type = "button";
@@ -708,7 +761,7 @@ class FlyFishingGame {
         actionBtn.disabled = true;
       } else if (!unlocked) {
         actionBtn.className = "btn btn-ghost";
-        actionBtn.textContent = `Need ${reqBoat.name}`;
+        actionBtn.textContent = !levelOk ? `Need Lv. ${reqLv}` : `Need ${reqBoat.name}`;
         actionBtn.disabled = true;
       } else {
         actionBtn.className = "btn btn-accent";
@@ -734,15 +787,16 @@ class FlyFishingGame {
   openOptionsModal() {
     this.syncOptionsInputs();
     this.company?.renderAccount();
-    const earn = Math.floor(GameState.totalCaughtRun / 25);
+    const earn = getPendingPrestigePearls();
     const pill = document.getElementById("opt-prestige-pill");
     if (pill) {
-      const bonus = GameState.pearls * 5;
-      pill.textContent = `Pearls: ${GameState.pearls} (+${bonus}%)`;
+      const xpBonus = GameState.pearls * 20;
+      const cashBonus = GameState.pearls * 10;
+      pill.textContent = `Pearls: ${GameState.pearls} (+${xpBonus}% XP, +${cashBonus}% Cash)`;
     }
     const pBtn = document.getElementById("btn-opt-prestige");
     if (pBtn) {
-      pBtn.textContent = earn > 0 ? `Prestige (+${earn} Pearls)` : "Prestige (25+ fish)";
+      pBtn.textContent = earn > 0 ? `Prestige (+${earn} Pearls)` : "Prestige (Lv. 15+ to unlock)";
     }
     document.getElementById("modal-options").classList.remove("hidden");
   }
@@ -965,11 +1019,32 @@ class FlyFishingGame {
 
   renderHud() {
     const cap = getCoolerCapacity();
-    document.getElementById("hud-cash").textContent = `$${GameState.cash.toFixed(2)}`;
+    const lv = getAnglerLevel();
+    const needXp = getXpForNextLevel(lv);
+    const curXp = lv >= MAX_ANGLER_LEVEL ? 0 : Math.max(0, Math.floor(GameState.xp || 0));
+    const xpPct = lv >= MAX_ANGLER_LEVEL ? 100 : (needXp > 0 ? Math.min(100, Math.round((curXp / needXp) * 100)) : 0);
+
+    document.getElementById("hud-cash").textContent = `$${GameState.cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const lvEl = document.getElementById("hud-level");
+    if (lvEl) lvEl.textContent = lv >= MAX_ANGLER_LEVEL ? `Lv. ${lv} ★` : `Lv. ${lv}`;
+    const xpFill = document.getElementById("hud-xp-fill");
+    if (xpFill) xpFill.style.width = `${xpPct}%`;
+    const lvBox = document.getElementById("hud-level-box");
+    if (lvBox) {
+      const valPct = Math.round((getLevelValueMultiplier() - 1) * 100);
+      const luckPct = Math.round((getLevelLuckMultiplier() - 1) * 100);
+      lvBox.title = lv >= MAX_ANGLER_LEVEL
+        ? `Max Angler Level • +${valPct}% Catch Value • +${luckPct}% Rare/Shiny Luck`
+        : `XP: ${curXp.toLocaleString()} / ${needXp.toLocaleString()} (${xpPct}%) • +${valPct}% Catch Value • +${luckPct}% Luck`;
+    }
     document.getElementById("hud-cooler").textContent = `${GameState.cooler.length} / ${cap}`;
     document.getElementById("hud-bait").textContent = `${GameState.bait}`;
-    document.getElementById("hud-caught").textContent = `${GameState.totalCaughtRun}`;
+    document.getElementById("hud-caught").textContent = `${GameState.totalCaughtRun.toLocaleString()}`;
     document.getElementById("hud-pearls").textContent = `${GameState.pearls}`;
+    const pearlBox = document.getElementById("hud-pearls-box");
+    if (pearlBox) {
+      pearlBox.title = `Mastery Pearls (+${GameState.pearls * 20}% XP & +${GameState.pearls * 10}% Cash)`;
+    }
     this.renderCoolerStrip();
     this.updateTabTitle();
   }
@@ -1019,7 +1094,7 @@ class FlyFishingGame {
     grid.innerHTML = "";
 
     const affordableUpgrades = SHOP_CATALOG.filter(
-      (it) => it.category !== "baits" && isShopItemUnlocked(it) && !isShopItemOwned(it) && GameState.cash >= it.cost
+      (it) => it.category !== "baits" && isShopItemUnlocked(it) && isShopItemLevelMet(it) && !isShopItemOwned(it) && GameState.cash >= it.cost
     ).length;
     const shopBadge = document.getElementById("shop-summary-badge");
     if (shopBadge) {
@@ -1038,7 +1113,9 @@ class FlyFishingGame {
     for (const item of items) {
       const owned = isShopItemOwned(item);
       const equipped = item.category === "poles" && GameState.equippedPole === item.id;
-      const canAfford = !owned && GameState.cash >= item.cost;
+      const levelMet = isShopItemLevelMet(item);
+      const canAfford = !owned && levelMet && GameState.cash >= item.cost;
+      const costStr = `$${item.cost.toLocaleString()}`;
 
       const card = document.createElement("div");
       card.className = "module-card";
@@ -1047,7 +1124,7 @@ class FlyFishingGame {
       top.className = "module-top";
       top.innerHTML =
         `<div><h3 class="module-name">${item.name}</h3><p class="module-desc">${item.desc}</p></div>` +
-        `<span class="tier-badge">${equipped ? "Equipped" : owned ? "Owned" : `$${item.cost}`}</span>`;
+        `<span class="tier-badge">${equipped ? "Equipped" : owned ? "Owned" : costStr}</span>`;
 
       const meta = document.createElement("div");
       meta.className = "module-meta";
@@ -1055,9 +1132,11 @@ class FlyFishingGame {
       if (item.category === "poles") statText = `${item.valueMult}x Value • ${item.biteSpeedMult}x Bite`;
       else if (item.category === "baits") statText = `+${item.baitGain} Bait • ${item.valueBonus}x Val`;
       else if (item.category === "boats") statText = `Boat Tier ${item.boatTier}`;
-      else if (item.category === "docks") statText = item.coolerBonus ? `+${item.coolerBonus} Cooler` : "Dock Upgrade";
+      else if (item.category === "docks") statText = item.coolerBonus ? `+${item.coolerBonus} Cooler${item.sellMult > 1 ? ` • +${Math.round((item.sellMult - 1) * 100)}% Sell` : ""}` : "Dock Upgrade";
       else if (item.category === "nets") statText = `${item.passiveRate} fish/sec`;
-      meta.innerHTML = `<span>${statText}</span><span>${owned ? "Ready" : `Cost: $${item.cost}`}</span>`;
+      const reqStr = item.reqLevel > 1 ? `Lv. ${item.reqLevel}` : "";
+      const rightMeta = owned ? "Ready" : (reqStr ? `${reqStr} • ${costStr}` : `Cost: ${costStr}`);
+      meta.innerHTML = `<span>${statText}</span><span>${rightMeta}</span>`;
 
       const actions = document.createElement("div");
       actions.className = "module-actions";
@@ -1071,8 +1150,11 @@ class FlyFishingGame {
       } else if (owned) {
         btn.textContent = "Owned";
         btn.disabled = true;
+      } else if (!levelMet) {
+        btn.textContent = `Need Lv. ${item.reqLevel}`;
+        btn.disabled = true;
       } else {
-        btn.textContent = `Buy ($${item.cost})`;
+        btn.textContent = `Buy (${costStr})`;
         btn.disabled = !canAfford;
       }
       btn.addEventListener("click", () => this.buyShopItem(item));
@@ -1093,7 +1175,7 @@ class FlyFishingGame {
     const total = RESEARCH_CATALOG.length;
     const remaining = RESEARCH_CATALOG.filter((res) => !isResearched(res.id));
     const doneCount = total - remaining.length;
-    const readyCount = remaining.filter((res) => (!res.prereq || isResearched(res.prereq)) && GameState.cash >= res.cost).length;
+    const readyCount = remaining.filter((res) => (!res.prereq || isResearched(res.prereq)) && isResearchLevelMet(res) && GameState.cash >= res.cost).length;
 
     const badge = document.getElementById("research-summary-badge");
     if (badge) {
@@ -1120,8 +1202,10 @@ class FlyFishingGame {
 
     for (const res of remaining) {
       const prereqMet = !res.prereq || isResearched(res.prereq);
-      const canAfford = prereqMet && GameState.cash >= res.cost;
+      const levelMet = isResearchLevelMet(res);
+      const canAfford = prereqMet && levelMet && GameState.cash >= res.cost;
       const prereqObj = res.prereq ? RESEARCH_CATALOG.find((r) => r.id === res.prereq) : null;
+      const costStr = `$${res.cost.toLocaleString()}`;
 
       const card = document.createElement("div");
       card.className = "module-card";
@@ -1130,13 +1214,16 @@ class FlyFishingGame {
       top.className = "module-top";
       top.innerHTML =
         `<div><h3 class="module-name">${res.name}</h3><p class="module-desc">${res.desc}</p></div>` +
-        `<span class="tier-badge">$${res.cost}</span>`;
+        `<span class="tier-badge">${costStr}</span>`;
 
       const meta = document.createElement("div");
       meta.className = "module-meta";
+      const reqParts = [];
+      if (res.reqLevel > 1) reqParts.push(`Lv. ${res.reqLevel}`);
+      if (prereqObj) reqParts.push(prereqObj.name);
       meta.innerHTML =
-        `<span>${prereqObj ? `Req: ${prereqObj.name}` : "No prereq"}</span>` +
-        `<span>Cost: $${res.cost}</span>`;
+        `<span>${reqParts.length ? `Req: ${reqParts.join(" • ")}` : "No prereq"}</span>` +
+        `<span>Cost: ${costStr}</span>`;
 
       const actions = document.createElement("div");
       actions.className = "module-actions";
@@ -1144,7 +1231,13 @@ class FlyFishingGame {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-accent btn-buy";
-      btn.textContent = !prereqMet ? "Locked" : `Research ($${res.cost})`;
+      if (!levelMet) {
+        btn.textContent = `Need Lv. ${res.reqLevel}`;
+      } else if (!prereqMet) {
+        btn.textContent = "Need Prereq";
+      } else {
+        btn.textContent = `Research (${costStr})`;
+      }
       btn.disabled = !canAfford;
       btn.addEventListener("click", () => this.buyResearch(res));
       actions.appendChild(btn);
@@ -1185,27 +1278,30 @@ class FlyFishingGame {
     if (rate > 0) {
       this.passiveAccumulator += rate * dtSec;
       const cap = getCoolerCapacity();
-      const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+      const baitRare = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
         ? GameState.activeBaitBonus.rareMult
         : 1.0;
 
       let passiveCaughtAny = false;
       let passiveShouldCheckTrophies = false;
+      let passiveXpRes = null;
       while (this.passiveAccumulator >= 1) {
         this.passiveAccumulator -= 1;
         if (GameState.cooler.length >= cap && !GameState.options.autoSellWhenFull) {
           continue;
         }
-        const roll = rollFishCatch(GameState.currentZone, 1.0, rareBoost, rareBoost);
+        const luckMult = baitRare * getLevelLuckMultiplier();
+        const roll = rollFishCatch(GameState.currentZone, 1.0, luckMult, luckMult);
         if (!roll) continue;
-        const pearlMult = 1 + GameState.pearls * 0.05;
+        const pearlMult = getPearlCashMultiplier();
+        const levelMult = getLevelValueMultiplier();
         const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
           ? GameState.activeBaitBonus.valueBonus
           : 1.0;
         if (GameState.bait > 0) {
           GameState.bait -= 1;
         }
-        const val = Math.max(1, Math.round(roll.value * pearlMult * baitBonus * 100) / 100);
+        const val = Math.max(1, Math.round(roll.value * pearlMult * levelMult * baitBonus * 100) / 100);
         const soldVal = Math.max(1, Math.round(val * getSellMultiplier() * 100) / 100);
         const item = {
           id: roll.species.id,
@@ -1230,12 +1326,24 @@ class FlyFishingGame {
         }
         const wasNewSpecies = !(GameState.book[roll.species.id] && GameState.book[roll.species.id].caughtCount > 0);
         recordFishInBook(roll);
+        const xpGain = computeCatchXp(roll, { active: false });
+        const stepXpRes = awardAnglerXp(xpGain);
+        if (stepXpRes.leveledUp) {
+          passiveXpRes = passiveXpRes
+            ? {
+                ...stepXpRes,
+                oldLevel: passiveXpRes.oldLevel,
+                newlyUnlockedZones: [...(passiveXpRes.newlyUnlockedZones || []), ...(stepXpRes.newlyUnlockedZones || [])]
+              }
+            : stepXpRes;
+        }
         passiveCaughtAny = true;
         if (wasNewSpecies || roll.isShiny) {
           passiveShouldCheckTrophies = true;
         }
       }
       if (passiveCaughtAny) {
+        if (passiveXpRes) this.handleXpResult(passiveXpRes);
         window.FishingAchievements?.check(false);
         if (passiveShouldCheckTrophies) {
           this.company?.checkNewTrophyThemes();

@@ -1,4 +1,5 @@
 const SAVE_KEY = "flyfishing_save_v2";
+const MAX_ANGLER_LEVEL = 100;
 
 const POLE_CATALOG = [
   {
@@ -7,6 +8,7 @@ const POLE_CATALOG = [
     name: "Cane Starter Pole",
     desc: "Simple bamboo cane rod for learning the cast arc.",
     cost: 0,
+    reqLevel: 1,
     valueMult: 1.0,
     biteSpeedMult: 1.0,
     greenStart: 0.72,
@@ -19,12 +21,13 @@ const POLE_CATALOG = [
     category: "poles",
     name: "Fiberglass Caster",
     desc: "Livelier flex with a wider sweet spot and brisker sweep.",
-    cost: 45,
+    cost: 200,
+    reqLevel: 6,
     valueMult: 1.25,
     biteSpeedMult: 1.12,
     greenStart: 0.69,
-    greenWidth: 0.17,
-    sweepSpeed: 0.96,
+    greenWidth: 0.16,
+    sweepSpeed: 0.94,
     reqResearch: null
   },
   {
@@ -32,26 +35,56 @@ const POLE_CATALOG = [
     category: "poles",
     name: "Graphite Pro Rod",
     desc: "Crisp graphite blank with a generous green band and fast snap.",
-    cost: 220,
+    cost: 16000,
+    reqLevel: 25,
     valueMult: 1.65,
-    biteSpeedMult: 1.28,
-    greenStart: 0.66,
-    greenWidth: 0.20,
-    sweepSpeed: 1.1,
+    biteSpeedMult: 1.25,
+    greenStart: 0.67,
+    greenWidth: 0.19,
+    sweepSpeed: 1.04,
     reqResearch: "res_carbon_tackle"
+  },
+  {
+    id: "pole_riverborn",
+    category: "poles",
+    name: "Riverborn Carbon Rod",
+    desc: "Balanced medium-heavy rod built for fast currents and big river fights.",
+    cost: 140000,
+    reqLevel: 45,
+    valueMult: 2.15,
+    biteSpeedMult: 1.4,
+    greenStart: 0.65,
+    greenWidth: 0.21,
+    sweepSpeed: 1.12,
+    reqResearch: "res_current_mastery"
   },
   {
     id: "pole_tidebreaker",
     category: "poles",
     name: "Tidebreaker Custom",
     desc: "High-end coastal & offshore rod built for big payouts and tight timing.",
-    cost: 950,
-    valueMult: 2.35,
-    biteSpeedMult: 1.5,
+    cost: 1100000,
+    reqLevel: 65,
+    valueMult: 2.85,
+    biteSpeedMult: 1.55,
     greenStart: 0.63,
     greenWidth: 0.23,
-    sweepSpeed: 1.24,
+    sweepSpeed: 1.2,
     reqResearch: "res_offshore_gear"
+  },
+  {
+    id: "pole_abyssal",
+    category: "poles",
+    name: "Abyssal Sovereign Rod",
+    desc: "Masterwork deep-sea rod engineered for leviathans and trophy hauls.",
+    cost: 6800000,
+    reqLevel: 82,
+    valueMult: 3.9,
+    biteSpeedMult: 1.75,
+    greenStart: 0.61,
+    greenWidth: 0.25,
+    sweepSpeed: 1.26,
+    reqResearch: "res_pelagic_fleet"
   }
 ];
 
@@ -61,7 +94,8 @@ const BAIT_CATALOG = [
     category: "baits",
     name: "Bait Tin (+25)",
     desc: "Adds 25 bait charges for active casts and net runs.",
-    cost: 10,
+    cost: 15,
+    reqLevel: 1,
     baitGain: 25,
     valueBonus: 1.15,
     rareMult: 1.0,
@@ -72,10 +106,11 @@ const BAIT_CATALOG = [
     category: "baits",
     name: "Livewell Bucket (+100)",
     desc: "Bulk bait restock for longer sessions and net hauling.",
-    cost: 36,
+    cost: 85,
+    reqLevel: 15,
     baitGain: 100,
-    valueBonus: 1.2,
-    rareMult: 1.1,
+    valueBonus: 1.22,
+    rareMult: 1.12,
     reqResearch: "res_bait_chum"
   },
   {
@@ -83,11 +118,24 @@ const BAIT_CATALOG = [
     category: "baits",
     name: "Sparkle Spoon Pack (+50)",
     desc: "50 flash lures that boost catch value and rare/shiny odds.",
-    cost: 95,
+    cost: 320,
+    reqLevel: 15,
     baitGain: 50,
-    valueBonus: 1.35,
-    rareMult: 1.35,
+    valueBonus: 1.38,
+    rareMult: 1.38,
     reqResearch: "res_bait_chum"
+  },
+  {
+    id: "bait_prism_jig",
+    category: "baits",
+    name: "Prism Jig Kit (+75)",
+    desc: "Deepwater holographic jigs with massive rare & shiny attraction.",
+    cost: 2400,
+    reqLevel: 55,
+    baitGain: 75,
+    valueBonus: 1.65,
+    rareMult: 1.65,
+    reqResearch: "res_sonar_telemetry"
   }
 ];
 
@@ -97,7 +145,8 @@ const DOCK_CATALOG = [
     category: "docks",
     name: "Pier Lantern & Stringers",
     desc: "Adds +10 cooler space and keeps catches fresh longer.",
-    cost: 55,
+    cost: 260,
+    reqLevel: 8,
     coolerBonus: 10,
     sellMult: 1.0,
     reqResearch: null
@@ -107,20 +156,44 @@ const DOCK_CATALOG = [
     category: "docks",
     name: "Dockside Ice Chest",
     desc: "Adds +20 cooler capacity and +10% cooler sale value.",
-    cost: 260,
+    cost: 26000,
+    reqLevel: 35,
     coolerBonus: 20,
     sellMult: 1.1,
     reqResearch: "res_dock_expansion"
   },
   {
+    id: "dock_marina_cold",
+    category: "docks",
+    name: "Marina Cold Storage",
+    desc: "Adds +30 cooler capacity and +12% cooler sale value.",
+    cost: 280000,
+    reqLevel: 55,
+    coolerBonus: 30,
+    sellMult: 1.12,
+    reqResearch: "res_sonar_telemetry"
+  },
+  {
     id: "dock_market_slip",
     category: "docks",
     name: "Angler's Market Slip",
-    desc: "Adds +35 cooler capacity and +20% cooler sale value.",
-    cost: 1100,
-    coolerBonus: 35,
+    desc: "Adds +40 cooler capacity and +15% cooler sale value.",
+    cost: 1600000,
+    reqLevel: 68,
+    coolerBonus: 40,
+    sellMult: 1.15,
+    reqResearch: "res_offshore_gear"
+  },
+  {
+    id: "dock_cannery",
+    category: "docks",
+    name: "Deepwater Export Cannery",
+    desc: "Adds +60 cooler capacity and +20% cooler sale value.",
+    cost: 9500000,
+    reqLevel: 84,
+    coolerBonus: 60,
     sellMult: 1.2,
-    reqResearch: "res_dock_expansion"
+    reqResearch: "res_pelagic_fleet"
   }
 ];
 
@@ -129,28 +202,51 @@ const NET_CATALOG = [
     id: "net_hand_dip",
     category: "nets",
     name: "Hand Dip Net",
-    desc: "Passive drift net that hauls 0.25 fish/sec while you play or idle.",
-    cost: 75,
-    passiveRate: 0.25,
+    desc: "Passive drift net that hauls 0.06 fish/sec while you play or idle.",
+    cost: 240,
+    reqLevel: 5,
+    passiveRate: 0.06,
     reqResearch: "res_drift_nets"
   },
   {
     id: "net_fyke_trap",
     category: "nets",
     name: "Fyke Hoop Net",
-    desc: "Anchored hoop net hauling 0.60 fish/sec automatically.",
-    cost: 340,
-    passiveRate: 0.6,
-    reqResearch: "res_drift_nets"
+    desc: "Anchored hoop net hauling +0.10 fish/sec automatically.",
+    cost: 18000,
+    reqLevel: 26,
+    passiveRate: 0.10,
+    reqResearch: "res_carbon_tackle"
+  },
+  {
+    id: "net_estuary_drift",
+    category: "nets",
+    name: "Estuary Drift Net",
+    desc: "Wide river-mouth drift net hauling +0.15 fish/sec automatically.",
+    cost: 175000,
+    reqLevel: 46,
+    passiveRate: 0.15,
+    reqResearch: "res_current_mastery"
   },
   {
     id: "net_trawl_rig",
     category: "nets",
     name: "Twin Trawl Net",
-    desc: "Heavy net rig hauling 1.35 fish/sec for serious AFK hauls.",
-    cost: 1450,
-    passiveRate: 1.35,
+    desc: "Heavy coastal rig hauling +0.22 fish/sec for serious AFK hauls.",
+    cost: 1200000,
+    reqLevel: 66,
+    passiveRate: 0.22,
     reqResearch: "res_offshore_gear"
+  },
+  {
+    id: "net_deepsea_seiner",
+    category: "nets",
+    name: "Deepsea Seiner Net",
+    desc: "Industrial offshore net hauling +0.32 fish/sec in deep waters.",
+    cost: 7500000,
+    reqLevel: 83,
+    passiveRate: 0.32,
+    reqResearch: "res_pelagic_fleet"
   }
 ];
 
@@ -158,54 +254,158 @@ const RESEARCH_CATALOG = [
   {
     id: "res_drift_nets",
     name: "Drift Net Rigging",
-    desc: "Unlocks passive fishing nets in the Store for AFK catching.",
-    cost: 50,
+    desc: "Unlocks Hand Dip Net in the Store for passive catching & XP.",
+    cost: 140,
+    reqLevel: 5,
     prereq: null
+  },
+  {
+    id: "res_angler_journal",
+    name: "Angler Field Journal",
+    desc: "+15% Angler XP from all catches and unlocks Cedar Skiff blueprints.",
+    cost: 720,
+    reqLevel: 10,
+    prereq: null,
+    xpMult: 1.15
   },
   {
     id: "res_bait_chum",
     name: "Chum & Lure Lab",
-    desc: "Unlocks bulk bait buckets and rare-boosting sparkle lures.",
-    cost: 85,
-    prereq: null
+    desc: "Unlocks Livewell Buckets and Sparkle Spoon lures in the Store.",
+    cost: 1500,
+    reqLevel: 15,
+    prereq: "res_drift_nets"
   },
   {
     id: "res_carbon_tackle",
     name: "Composite Rod Craft",
-    desc: "Unlocks Graphite Pro Rod and mid-tier boat hulls in the Store.",
-    cost: 180,
-    prereq: "res_drift_nets"
+    desc: "Unlocks Graphite Pro Rod, Fyke Hoop Net, and River Cat Runner.",
+    cost: 9500,
+    reqLevel: 25,
+    prereq: "res_bait_chum"
   },
   {
     id: "res_dock_expansion",
     name: "Pier & Icehouse Permits",
-    desc: "Unlocks larger dock ice chests and market sell bonuses.",
-    cost: 240,
-    prereq: "res_bait_chum"
+    desc: "Unlocks Dockside Ice Chest for larger hauls and sell bonuses.",
+    cost: 24000,
+    reqLevel: 35,
+    prereq: "res_carbon_tackle"
+  },
+  {
+    id: "res_current_mastery",
+    name: "River Current Mastery",
+    desc: "+15% catch value and unlocks Riverborn Carbon Rod & Estuary Drift Net.",
+    cost: 110000,
+    reqLevel: 45,
+    prereq: "res_dock_expansion",
+    valueMult: 1.15
+  },
+  {
+    id: "res_sonar_telemetry",
+    name: "Sonar Fishfinder",
+    desc: "+20% Angler XP, +20% Rare/Shiny luck, and unlocks Coastal Dory & Prism Jigs.",
+    cost: 340000,
+    reqLevel: 55,
+    prereq: "res_current_mastery",
+    xpMult: 1.2,
+    luckMult: 1.2
   },
   {
     id: "res_offshore_gear",
     name: "Deepwater Rigging",
-    desc: "Unlocks Tidebreaker Custom pole, Twin Trawl Net, and high-tier boats.",
-    cost: 750,
-    prereq: "res_carbon_tackle"
+    desc: "Unlocks Tidebreaker Custom rod, Twin Trawl Net & Angler's Market Slip.",
+    cost: 1050000,
+    reqLevel: 65,
+    prereq: "res_sonar_telemetry"
+  },
+  {
+    id: "res_pelagic_fleet",
+    name: "Pelagic Fleet Charter",
+    desc: "Unlocks Deepwater Trawler, Abyssal Sovereign Rod, Deepsea Seiner & Cannery.",
+    cost: 3200000,
+    reqLevel: 80,
+    prereq: "res_offshore_gear"
+  },
+  {
+    id: "res_master_charter",
+    name: "Grand Master's License",
+    desc: "+25% Angler XP, +25% sell value & +25% Rare/Shiny luck for Lv. 90-100 mastery.",
+    cost: 11000000,
+    reqLevel: 90,
+    prereq: "res_pelagic_fleet",
+    xpMult: 1.25,
+    sellMult: 1.25,
+    luckMult: 1.25
   }
 ];
 
 function getShopCatalog() {
+  const boatResearchMap = {
+    1: null,
+    2: "res_angler_journal",
+    3: "res_carbon_tackle",
+    4: "res_sonar_telemetry",
+    5: "res_pelagic_fleet"
+  };
   const boats = BOAT_TIERS.map((b) => ({
     id: b.id,
     category: "boats",
     boatTier: b.tier,
+    reqLevel: b.reqLevel || 1,
     name: b.name,
     desc: b.desc,
     cost: b.baseCost,
-    reqResearch: b.tier >= 5 ? "res_offshore_gear" : b.tier >= 3 ? "res_carbon_tackle" : null
+    reqResearch: boatResearchMap[b.tier] || null
   }));
   return [...POLE_CATALOG, ...BAIT_CATALOG, ...boats, ...DOCK_CATALOG, ...NET_CATALOG];
 }
 
 const SHOP_CATALOG = getShopCatalog();
+
+function getXpForNextLevel(level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  if (lv >= MAX_ANGLER_LEVEL) return 0;
+  return Math.round(32 + 14 * lv + 0.90 * lv * lv + 0.010 * lv * lv * lv);
+}
+
+function getAnglerLevel() {
+  return Math.max(1, Math.min(MAX_ANGLER_LEVEL, Math.floor(Number(GameState.level) || 1)));
+}
+
+function getPearlCashMultiplier() {
+  return 1 + (Math.max(0, Number(GameState.pearls) || 0) * 0.10);
+}
+
+function getPearlXpMultiplier() {
+  return 1 + (Math.max(0, Number(GameState.pearls) || 0) * 0.20);
+}
+
+function getLevelValueMultiplier() {
+  const lv = getAnglerLevel();
+  let mult = 1 + (lv - 1) * 0.015;
+  for (const r of RESEARCH_CATALOG) {
+    if (r.valueMult && isResearched(r.id)) mult *= r.valueMult;
+  }
+  return mult;
+}
+
+function getLevelLuckMultiplier() {
+  const lv = getAnglerLevel();
+  let mult = 1 + Math.floor(lv / 10) * 0.05;
+  for (const r of RESEARCH_CATALOG) {
+    if (r.luckMult && isResearched(r.id)) mult *= r.luckMult;
+  }
+  return mult;
+}
+
+function getXpMultiplier() {
+  let mult = getPearlXpMultiplier();
+  for (const r of RESEARCH_CATALOG) {
+    if (r.xpMult && isResearched(r.id)) mult *= r.xpMult;
+  }
+  return mult;
+}
 
 function getCoolerCapacity() {
   let cap = 15;
@@ -224,7 +424,103 @@ function getSellMultiplier() {
       mult *= d.sellMult;
     }
   }
+  for (const r of RESEARCH_CATALOG) {
+    if (r.sellMult && isResearched(r.id)) {
+      mult *= r.sellMult;
+    }
+  }
   return mult;
+}
+
+function getPendingPrestigePearls() {
+  const caughtPearls = Math.floor((Number(GameState.totalCaughtRun) || 0) / 900);
+  const levelPearls = Math.floor(Math.max(0, getAnglerLevel() - 1) / 14);
+  return caughtPearls + levelPearls;
+}
+
+function isZoneUnlocked(zoneOrId) {
+  const z = typeof zoneOrId === "string" ? getZoneById(zoneOrId) : zoneOrId;
+  if (!z) return false;
+  if (z.id === "pier") return true;
+  if (Array.isArray(GameState.unlockedZones) && GameState.unlockedZones.includes(z.id)) return true;
+  const boatTier = getCurrentBoatTier();
+  const level = getAnglerLevel();
+  return boatTier >= (z.requiredBoatTier || 1) && level >= (z.requiredLevel || 1);
+}
+
+function syncUnlockedZonesFromProgress() {
+  const boatTier = getCurrentBoatTier();
+  const level = getAnglerLevel();
+  const newlyUnlocked = [];
+  if (!Array.isArray(GameState.unlockedZones)) GameState.unlockedZones = ["pier"];
+  if (!Array.isArray(GameState.discoveredZones)) GameState.discoveredZones = ["pier"];
+  for (const z of FISHING_ZONES) {
+    if (boatTier >= (z.requiredBoatTier || 1) && level >= (z.requiredLevel || 1)) {
+      if (!GameState.unlockedZones.includes(z.id)) {
+        GameState.unlockedZones.push(z.id);
+        newlyUnlocked.push(z);
+      }
+      if (!GameState.discoveredZones.includes(z.id)) {
+        GameState.discoveredZones.push(z.id);
+      }
+    }
+  }
+  return newlyUnlocked;
+}
+
+function computeCatchXp(roll, { active = true, castBandId = "yellow" } = {}) {
+  if (!roll || !roll.species) return 0;
+  const zoneObj = getZoneById(roll.species.zone || GameState.currentZone);
+  const baseXp = zoneObj && zoneObj.baseXp ? zoneObj.baseXp : 12;
+  const rarityMultMap = { common: 1.0, uncommon: 1.4, rare: 2.0, legendary: 3.5 };
+  const rarityMult = rarityMultMap[roll.species.rarity] || 1.0;
+  const shinyMult = roll.isShiny ? 2.5 : 1.0;
+  let sourceMult = 0.22; // passive net / offline haul
+  if (active) {
+    const bandMultMap = { green: 1.5, yellow: 1.15, orange: 1.0, red: 0.85 };
+    sourceMult = bandMultMap[castBandId] || 1.0;
+  }
+  return Math.max(1, Math.round(baseXp * rarityMult * shinyMult * sourceMult * getXpMultiplier()));
+}
+
+function awardAnglerXp(amount) {
+  const gained = Math.max(0, Math.round(Number(amount) || 0));
+  const oldLevel = getAnglerLevel();
+  if (gained <= 0) {
+    return { gained: 0, leveledUp: false, oldLevel, newLevel: oldLevel, newlyUnlockedZones: [] };
+  }
+  GameState.totalXpRun = (Number(GameState.totalXpRun) || 0) + gained;
+  if (oldLevel >= MAX_ANGLER_LEVEL) {
+    GameState.level = MAX_ANGLER_LEVEL;
+    GameState.xp = 0;
+    return { gained, leveledUp: false, oldLevel, newLevel: MAX_ANGLER_LEVEL, newlyUnlockedZones: [] };
+  }
+
+  let lv = oldLevel;
+  let xp = (Number(GameState.xp) || 0) + gained;
+  while (lv < MAX_ANGLER_LEVEL) {
+    const need = getXpForNextLevel(lv);
+    if (xp < need) break;
+    xp -= need;
+    lv += 1;
+  }
+  if (lv >= MAX_ANGLER_LEVEL) {
+    lv = MAX_ANGLER_LEVEL;
+    xp = 0;
+  }
+  GameState.level = lv;
+  GameState.xp = xp;
+  if (lv > (Number(GameState.highestLevelAllTime) || 1)) {
+    GameState.highestLevelAllTime = lv;
+  }
+  const newlyUnlockedZones = lv > oldLevel ? syncUnlockedZonesFromProgress() : [];
+  return {
+    gained,
+    leveledUp: lv > oldLevel,
+    oldLevel,
+    newLevel: lv,
+    newlyUnlockedZones
+  };
 }
 
 const ANGLER_OPTIONS = {
@@ -325,7 +621,11 @@ function createDefaultState() {
   }
 
   return {
-    version: 2,
+    version: 3,
+    level: 1,
+    xp: 0,
+    totalXpRun: 0,
+    highestLevelAllTime: 1,
     cash: 15,
     bait: 25,
     pearls: 0,
@@ -377,8 +677,16 @@ function isResearched(researchId) {
   return !researchId || GameState.researched.includes(researchId);
 }
 
+function isResearchLevelMet(res) {
+  return getAnglerLevel() >= (res && res.reqLevel ? res.reqLevel : 1);
+}
+
 function isShopItemUnlocked(item) {
   return isResearched(item.reqResearch);
+}
+
+function isShopItemLevelMet(item) {
+  return getAnglerLevel() >= (item && item.reqLevel ? item.reqLevel : 1);
 }
 
 function isShopItemOwned(item) {
@@ -571,10 +879,44 @@ function applyLoadedState(parsed) {
     bestCatchVal = Math.max(0, Math.round(bestCatchVal * 100) / 100);
   }
 
+  // Safe migration for pre-leveling saves: derive a fair starting level from unlocked zones/boats & catches
+  let migratedLevel = 1;
+  let migratedXp = 0;
+  if (typeof parsed.level === "number" && Number.isFinite(parsed.level)) {
+    migratedLevel = Math.max(1, Math.min(MAX_ANGLER_LEVEL, Math.floor(parsed.level)));
+    const capXp = getXpForNextLevel(migratedLevel);
+    migratedXp = migratedLevel >= MAX_ANGLER_LEVEL
+      ? 0
+      : Math.max(0, Math.min(capXp > 0 ? capXp - 1 : 0, Math.floor(finiteOr(parsed.xp, 0))));
+  } else {
+    let zoneFloor = 1;
+    for (const z of FISHING_ZONES) {
+      if (unlockedSet.has(z.id)) {
+        zoneFloor = Math.max(zoneFloor, z.requiredLevel || 1);
+      }
+    }
+    for (const b of BOAT_TIERS) {
+      if (ownedItems.includes(b.id)) {
+        zoneFloor = Math.max(zoneFloor, b.reqLevel || 1);
+      }
+    }
+    const catchEst = Math.floor(Math.sqrt(Math.max(0, finiteOr(parsed.totalCaughtRun, 0))) * 2.2) + 1;
+    migratedLevel = Math.max(1, Math.min(MAX_ANGLER_LEVEL, Math.max(zoneFloor, catchEst)));
+    migratedXp = 0;
+  }
+  const highestLevelAllTime = Math.max(
+    migratedLevel,
+    Math.min(MAX_ANGLER_LEVEL, Math.floor(finiteOr(parsed.highestLevelAllTime, migratedLevel)))
+  );
+
   GameState = {
     ...fresh,
     ...parsed,
-    version: 2,
+    version: 3,
+    level: migratedLevel,
+    xp: migratedXp,
+    totalXpRun: Math.max(0, Math.floor(finiteOr(parsed.totalXpRun, 0))),
+    highestLevelAllTime,
     cash: cashVal,
     bait: Math.max(0, Math.floor(finiteOr(parsed.bait, fresh.bait))),
     pearls: Math.max(0, Math.floor(finiteOr(parsed.pearls, fresh.pearls))),
@@ -601,13 +943,7 @@ function applyLoadedState(parsed) {
     book
   };
 
-  const boatTier = getCurrentBoatTier();
-  for (const z of FISHING_ZONES) {
-    if (z.requiredBoatTier <= boatTier) {
-      if (!GameState.unlockedZones.includes(z.id)) GameState.unlockedZones.push(z.id);
-      if (!GameState.discoveredZones.includes(z.id)) GameState.discoveredZones.push(z.id);
-    }
-  }
+  syncUnlockedZonesFromProgress();
 
   return true;
 }
@@ -616,20 +952,23 @@ function computeOfflineProgress() {
   const now = Date.now();
   const elapsedSec = Math.max(0, Math.min(28800, (now - (GameState.lastSavedAt || now)) / 1000));
   const rate = getPassiveFishPerSec();
-  if (elapsedSec < 5 || rate <= 0) return 0;
+  if (elapsedSec < 5 || rate <= 0) return { caught: 0, xpGained: 0, leveledUp: false, newLevel: getAnglerLevel() };
 
   const cap = getCoolerCapacity();
   const freeSpace = Math.max(0, cap - GameState.cooler.length);
   const potential = Math.min(freeSpace, Math.floor(elapsedSec * rate * 0.65));
-  const rareBoost = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
+  const baitRare = GameState.activeBaitBonus && Number.isFinite(GameState.activeBaitBonus.rareMult)
     ? GameState.activeBaitBonus.rareMult
     : 1.0;
 
   let added = 0;
-  const pearlMult = 1 + GameState.pearls * 0.05;
+  let totalXp = 0;
+  const startLevel = getAnglerLevel();
+  const pearlMult = getPearlCashMultiplier();
   const sellMult = getSellMultiplier();
   for (let i = 0; i < potential; i++) {
-    const roll = rollFishCatch(GameState.currentZone, 0.95, rareBoost, rareBoost);
+    const luckMult = baitRare * getLevelLuckMultiplier();
+    const roll = rollFishCatch(GameState.currentZone, 0.95, luckMult, luckMult);
     if (!roll) continue;
     const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
       ? GameState.activeBaitBonus.valueBonus
@@ -637,7 +976,7 @@ function computeOfflineProgress() {
     if (GameState.bait > 0) {
       GameState.bait -= 1;
     }
-    const baseVal = Math.max(1, Math.round(roll.value * pearlMult * baitBonus * 100) / 100);
+    const baseVal = Math.max(1, Math.round(roll.value * pearlMult * getLevelValueMultiplier() * baitBonus * 100) / 100);
     GameState.cooler.push({
       id: roll.species.id,
       name: roll.species.name,
@@ -653,10 +992,18 @@ function computeOfflineProgress() {
       GameState.bestCatchValue = offlineSoldVal;
     }
     recordFishInBook(roll);
+    const xpGain = computeCatchXp(roll, { active: false });
+    totalXp += xpGain;
+    awardAnglerXp(xpGain);
     added += 1;
   }
 
-  return added;
+  return {
+    caught: added,
+    xpGained: totalXp,
+    leveledUp: getAnglerLevel() > startLevel,
+    newLevel: getAnglerLevel()
+  };
 }
 
 function recordFishInBook(roll) {

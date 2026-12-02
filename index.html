@@ -49,6 +49,11 @@
         <span class="stat-label">Cash</span>
         <span id="hud-cash" class="stat-value">$0.00</span>
       </div>
+      <div id="hud-level-box" class="stat-box stat-box-level" title="Angler Level &amp; XP">
+        <span class="stat-label">Level</span>
+        <span id="hud-level" class="stat-value">Lv. 1</span>
+        <div class="hud-xp-track" aria-hidden="true"><div id="hud-xp-fill" class="hud-xp-fill"></div></div>
+      </div>
       <div class="stat-box" title="Fish Currently Stored in Cooler">
         <span class="stat-label">Cooler</span>
         <span id="hud-cooler" class="stat-value">0 / 15</span>
@@ -61,7 +66,7 @@
         <span class="stat-label">Caught</span>
         <span id="hud-caught" class="stat-value">0</span>
       </div>
-      <div class="stat-box" title="Angler Mastery / Prestige Pearls">
+      <div id="hud-pearls-box" class="stat-box" title="Mastery Pearls (+20% XP &amp; +10% Cash per Pearl)">
         <span class="stat-label">Pearls</span>
         <span id="hud-pearls" class="stat-value">0</span>
       </div>
@@ -196,7 +201,7 @@
       <div class="modal-header">
         <div>
           <h2 id="travel-title">Set Sail — Waters &amp; Zones</h2>
-          <p class="modal-sub">Upgrade your boat tier to reach deeper waters and new fish</p>
+          <p class="modal-sub">Level up your Angler &amp; upgrade your boat to reach deeper waters</p>
         </div>
         <button class="btn btn-icon modal-close" data-close-modal="modal-travel" type="button">✕</button>
       </div>

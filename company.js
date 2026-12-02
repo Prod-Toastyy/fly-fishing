@@ -357,12 +357,17 @@ class CompanyUI {
     if (big) renderEmblemToCanvas(big, co.emblem ? sanitizeEmblem(co.emblem) : defaultEmblem());
 
     const caught = GameState.totalCaughtAllTime || 0;
+    const lv = typeof getAnglerLevel === "function" ? getAnglerLevel() : (GameState.level || 1);
     const { pct } = this.game.bookUI.getCompletionStats("all");
     this.$("company-menu-stats").textContent =
-      `${caught.toLocaleString()} fish caught • ${GameState.pearls} Pearls • Collection ${pct}%`;
+      `Lv. ${lv} • ${caught.toLocaleString()} fish caught • ${GameState.pearls} Pearls • Collection ${pct}%`;
 
-    const earn = Math.floor(GameState.totalCaughtRun / 25);
-    this.$("btn-prestige-reset").textContent = earn > 0 ? `Prestige for +${earn} Pearls` : "Prestige (catch 25+ fish first)";
+    const earn = typeof getPendingPrestigePearls === "function"
+      ? getPendingPrestigePearls()
+      : Math.floor(GameState.totalCaughtRun / 900);
+    this.$("btn-prestige-reset").textContent = earn > 0
+      ? `Prestige for +${earn} Pearls`
+      : "Prestige (Lv. 15+ to unlock)";
 
     this.renderThemeDropdown();
     this.renderAccount();

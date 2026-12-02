@@ -179,6 +179,42 @@ body::after {
   min-width: 78px;
 }
 
+.stat-box-level {
+  position: relative;
+  overflow: hidden;
+  min-width: 84px;
+}
+
+.hud-xp-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hud-xp-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.xp-gain-tag {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.req-pill-met {
+  color: var(--accent);
+}
+
+.req-pill-locked {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
 .stat-label {
   font-size: 0.65rem;
   text-transform: uppercase;
@@ -1462,7 +1498,7 @@ html[data-fx="off"] .module-card:hover {
   .hud-stats {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
     order: 3;
   }
