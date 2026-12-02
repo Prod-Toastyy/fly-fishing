@@ -642,6 +642,9 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     unlockTheme(id) {
       try { localStorage.setItem("toastyy_unlock_" + id, "1"); } catch (_) {}
     },
+    lockTheme(id) {
+      try { localStorage.removeItem("toastyy_unlock_" + id); } catch (_) {}
+    },
     getFx() {
       const v = readValue(COOKIE_FX);
       if (v === "off" || v === "low" || v === "full") return v;

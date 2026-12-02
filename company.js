@@ -403,6 +403,7 @@ class CompanyUI {
   clearCrossGameUnlocks() {
     try { localStorage.removeItem(CROSSGAME_THEMES_CACHE_KEY); } catch (_) { /* ignore */ }
     this.pretzelsUnlocked = new Set(this._readLocalPretzelsUnlocked());
+    this.syncSecretThemeUnlock();
     this.applyTheme();
     this.renderThemeDropdown();
   }
@@ -553,9 +554,25 @@ class CompanyUI {
     ToastyyFX.setTheme(safeId, { persist: false });
   }
 
+  syncSecretThemeUnlock() {
+    if (!window.ToastyyFX || !Array.isArray(ToastyyFX.THEMES)) return;
+    const allNonSecret = ToastyyFX.THEMES.filter((t) => !t.secret);
+    const allEarned = allNonSecret.length > 0 && allNonSecret.every((t) => this.isThemeUnlocked(t.id));
+    const wasUnlocked = typeof ToastyyFX.isUnlocked === "function" && ToastyyFX.isUnlocked("northern-lights");
+    if (allEarned) {
+      if (typeof ToastyyFX.unlockTheme === "function") ToastyyFX.unlockTheme("northern-lights");
+      if (!wasUnlocked && this.game && typeof this.game.showToast === "function") {
+        this.game.showToast("✦ Secret theme unlocked: Northern Lights!");
+      }
+    } else if (typeof ToastyyFX.lockTheme === "function") {
+      ToastyyFX.lockTheme("northern-lights");
+    }
+  }
+
   renderThemeDropdown() {
     const select = this.$("company-theme-select");
     if (!select || !window.ToastyyFX) return;
+    this.syncSecretThemeUnlock();
     const current = ToastyyFX.getTheme();
     const effective = this.isThemeUnlocked(current) ? current : "amber";
     if (effective !== current) {
