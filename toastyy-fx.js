@@ -31,6 +31,7 @@
     { id: "opal",     name: "Prismatic Opal",      note: "Iridescent shimmer", fx: ["opal", "sparkles"],   bg: "#0f1320", surface: "#181f33", card: "#232d47", hover: "#303d5e", accent: "#b8f2e6", ink: "#0c1824", text: "#f7f4ff", muted: "#a9b3d4", warm: "#f3c6ff" },
     { id: "trippy",   name: "Trippy Kaleidoscope", note: "Psychedelic waves",  fx: ["trippy"],             bg: "#120421", surface: "#1e0836", card: "#2c0d4d", hover: "#3d1469", accent: "#d4ff00", ink: "#161a00", text: "#f6e8ff", muted: "#b98cd9", warm: "#ff3cf7" },
     { id: "starlight",name: "Celestial Tide",      note: "Starlight aurora",   fx: ["aurora", "sparkles", "waves", "stars"], bg: "#050918", surface: "#0b122b", card: "#121d42", hover: "#1a2a5c", accent: "#7ef9ff", ink: "#041421", text: "#eef8ff", muted: "#8ca8d4", warm: "#ffe082" },
+    { id: "northern-lights", name: "Northern Lights", note: "Secret", secret: true, fx: ["borealis", "stars"], bg: "#02060f", surface: "#07121c", card: "#0c1d2b", hover: "#12303f", accent: "#5dffb4", ink: "#02140d", text: "#eafff6", muted: "#7fb9b0", warm: "#ff6bf0" },
 
     /* --- Cross-Game Pete's Pretzels Unlockable Themes --- */
     { id: "emerald",         name: "Amazon Emerald",     note: "Fireflies",         fx: ["lanterns"],                bg: "#081612", surface: "#0e221c", card: "#142e26", hover: "#1c3f34", accent: "#2fd49b", ink: "#06140f", text: "#d5f5ea", muted: "#7ab5a2", warm: "#ffd23f" },
@@ -262,6 +263,28 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
         ctx.fillStyle = g;
         ctx.fill();
       }
+    }
+
+    if (FX.names.includes("borealis")) {
+      // Secret Northern Lights: vertical curtains, hue-cycling green > cyan > violet > magenta
+      const cols = FX.mode === "low" ? 34 : 70;
+      const cw = FX.w / cols;
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < cols; i++) {
+        const wave = Math.sin(i * 0.18 + FX.t * 0.6) + Math.sin(i * 0.07 - FX.t * 0.35) * 1.4;
+        const top = FX.h * 0.08 + (wave + 2.4) * FX.h * 0.035;
+        const bot = FX.h * 0.62 + Math.sin(i * 0.11 + FX.t * 0.45) * FX.h * 0.06;
+        const flick = 0.55 + 0.45 * Math.sin(FX.t * 1.7 + i * 0.9);
+        const hue = (140 + Math.sin(i * 0.05 + FX.t * 0.25) * 70 + FX.t * 14) % 360;
+        const g = ctx.createLinearGradient(0, top, 0, bot);
+        g.addColorStop(0, "hsla(" + (hue + 60) + ",100%,70%,0)");
+        g.addColorStop(0.25, "hsla(" + (hue + 60) + ",100%,65%," + (0.17 * flick).toFixed(3) + ")");
+        g.addColorStop(0.6, "hsla(" + hue + ",100%,55%," + (0.10 * flick).toFixed(3) + ")");
+        g.addColorStop(1, "hsla(" + hue + ",100%,50%,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(i * cw, top, cw + 1, bot - top);
+      }
+      ctx.globalCompositeOperation = "source-over";
     }
 
     if (FX.names.includes("opal")) {
@@ -581,7 +604,7 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     isMobile: isMobileDevice,
     getTheme() {
       const v = readValue(COOKIE_THEME);
-      return THEMES.some((t) => t.id === v) ? v : DEFAULT_THEME;
+      return THEMES.some((t) => t.id === v && API.isUnlocked(v)) ? v : DEFAULT_THEME;
     },
     setTheme(id, opts) {
       const t = THEMES.find((x) => x.id === id) || THEMES[0];
@@ -610,6 +633,14 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     getDefaultFx() {
       if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
       return isMobileDevice() ? "off" : "full";
+    },
+    isUnlocked(id) {
+      const t = THEMES.find((x) => x.id === id);
+      if (!t || !t.secret) return true;
+      try { return localStorage.getItem("toastyy_unlock_" + id) === "1"; } catch (_) { return false; }
+    },
+    unlockTheme(id) {
+      try { localStorage.setItem("toastyy_unlock_" + id, "1"); } catch (_) {}
     },
     getFx() {
       const v = readValue(COOKIE_FX);

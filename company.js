@@ -439,9 +439,16 @@ class CompanyUI {
   }
 
   getThemeRule(themeId) {
-    return Object.prototype.hasOwnProperty.call(THEME_UNLOCK_RULES, themeId)
-      ? THEME_UNLOCK_RULES[themeId]
-      : { group: "starter", order: 99 };
+    if (Object.prototype.hasOwnProperty.call(THEME_UNLOCK_RULES, themeId)) {
+      return THEME_UNLOCK_RULES[themeId];
+    }
+    const meta = window.ToastyyFX && Array.isArray(ToastyyFX.THEMES)
+      ? ToastyyFX.THEMES.find((t) => t.id === themeId)
+      : null;
+    if (meta && meta.secret) {
+      return { group: "secret", label: "Secret Easter Egg", order: 90 };
+    }
+    return { group: "starter", order: 99 };
   }
 
   getTotalShinyCount() {
@@ -519,6 +526,9 @@ class CompanyUI {
     if (rule.group === "pretzels") {
       return this.pretzelsUnlocked.has(themeId);
     }
+    if (rule.group === "secret") {
+      return Boolean(window.ToastyyFX && typeof ToastyyFX.isUnlocked === "function" && ToastyyFX.isUnlocked(themeId));
+    }
     return false;
   }
 
@@ -557,15 +567,21 @@ class CompanyUI {
       { id: "starter",  label: "Starter Themes" },
       { id: "zone",     label: "Fly Fishing Waters" },
       { id: "trophy",   label: "Fly Fishing Trophies" },
-      { id: "pretzels", label: "Pete's Pretzels Unlocks" }
+      { id: "pretzels", label: "Pete's Pretzels Unlocks" },
+      { id: "secret",   label: "\u2726 Secret", secretOnly: true }
     ];
 
     const signedIn = Boolean(typeof CloudSave !== "undefined" && CloudSave.user);
     let unlockedCount = 0;
+    let visibleCount = 0;
 
     for (const grp of groups) {
       const items = ToastyyFX.THEMES
-        .filter((t) => this.getThemeRule(t.id).group === grp.id)
+        .filter((t) => {
+          if (this.getThemeRule(t.id).group !== grp.id) return false;
+          if (grp.secretOnly && !this.isThemeUnlocked(t.id)) return false;
+          return true;
+        })
         .sort((a, b) => (this.getThemeRule(a.id).order || 99) - (this.getThemeRule(b.id).order || 99));
       if (!items.length) continue;
 
@@ -576,6 +592,7 @@ class CompanyUI {
 
       for (const t of items) {
         const unlocked = this.isThemeUnlocked(t.id);
+        visibleCount += 1;
         if (unlocked) unlockedCount += 1;
         const opt = document.createElement("option");
         opt.value = t.id;
@@ -592,7 +609,7 @@ class CompanyUI {
     select.value = effective;
 
     const pill = this.$("theme-unlock-pill");
-    if (pill) pill.textContent = `${unlockedCount} / ${ToastyyFX.THEMES.length} Unlocked`;
+    if (pill) pill.textContent = `${unlockedCount} / ${visibleCount} Unlocked`;
 
     const hint = this.$("theme-unlock-hint");
     if (hint) {
