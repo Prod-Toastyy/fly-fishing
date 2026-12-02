@@ -147,6 +147,10 @@ class CompanyUI {
     this.applyTheme();
     this.renderThemeDropdown();
     window.addEventListener("toastyy-fx-change", () => this.renderThemeDropdown());
+    window.addEventListener("toastyy-dev-unlock", () => { this.applyTheme(); this.renderThemeDropdown(); });
+    if (window.ToastyyFX && typeof ToastyyFX.bindDevTrigger === "function") {
+      ToastyyFX.bindDevTrigger(this.$("theme-unlock-pill"));
+    }
     this.updateHud();
     this.ensureSetup();
     this.initCloudSync();
@@ -511,6 +515,9 @@ class CompanyUI {
   }
 
   isThemeUnlocked(themeId) {
+    if (window.ToastyyFX && typeof ToastyyFX.isDevUnlocked === "function" && ToastyyFX.isDevUnlocked()) {
+      return true;
+    }
     const rule = this.getThemeRule(themeId);
     if (rule.group === "starter") return true;
     if (rule.group === "zone") {

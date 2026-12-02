@@ -55,6 +55,17 @@
   ];
   const COOKIE_THEME = "toastyy_theme";
   const COOKIE_FX = "toastyy_fx";
+  const DEV_UNLOCK_KEY = "toastyy_dev_all_v1";
+  const DEV_CODE_HASH = "95b31c2d";
+
+  function fnv1aHex(str) {
+    let v = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      v ^= str.charCodeAt(i);
+      v = Math.imul(v, 16777619) >>> 0;
+    }
+    return v.toString(16);
+  }
 
   /* ---------- storage (cookie on .toastyy.art, localStorage fallback for file:// and localhost) ---------- */
   function readCookie(name) {
@@ -89,11 +100,40 @@
         `--hud-bg:${rgba(t.bg, 0.9)};--panel-bg:${rgba(t.surface, 0.86)};}\n`;
     }
     css += `
-@keyframes toastyy-rgb-border{0%{border-color:#ff5964}25%{border-color:#ffd166}50%{border-color:#06d6a0}75%{border-color:#118ab2}100%{border-color:#b565f2}}
+@property --toastyy-rgb-accent{syntax:"<color>";inherits:true;initial-value:#ff5964}
+@property --toastyy-rgb-strong{syntax:"<color>";inherits:true;initial-value:#d93f4b}
+@keyframes toastyy-rgb-accent-cycle{
+  0%{--toastyy-rgb-accent:#ff5964;--toastyy-rgb-strong:#d93f4b}
+  20%{--toastyy-rgb-accent:#ffd166;--toastyy-rgb-strong:#e0b043}
+  40%{--toastyy-rgb-accent:#06d6a0;--toastyy-rgb-strong:#05b385}
+  60%{--toastyy-rgb-accent:#38d6ff;--toastyy-rgb-strong:#19b2db}
+  80%{--toastyy-rgb-accent:#c77dff;--toastyy-rgb-strong:#a55be0}
+  100%{--toastyy-rgb-accent:#ff5964;--toastyy-rgb-strong:#d93f4b}
+}
+@keyframes toastyy-rgb-border{0%{border-color:#ff5964}20%{border-color:#ffd166}40%{border-color:#06d6a0}60%{border-color:#38d6ff}80%{border-color:#c77dff}100%{border-color:#ff5964}}
 @keyframes toastyy-opal-border{0%,100%{border-color:rgba(184,242,230,.48);box-shadow:0 0 14px rgba(184,242,230,.14)}50%{border-color:rgba(243,198,255,.58);box-shadow:0 0 18px rgba(243,198,255,.18)}}
 @keyframes toastyy-trippy-border{0%{border-color:#d4ff00}33%{border-color:#ff3cf7}66%{border-color:#00f5d4}100%{border-color:#d4ff00}}
 @keyframes toastyy-starlight-border{0%,100%{border-color:rgba(126,249,255,.5);box-shadow:0 0 16px rgba(126,249,255,.16)}50%{border-color:rgba(255,224,130,.58);box-shadow:0 0 20px rgba(255,224,130,.18)}}
-html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .modal-card{animation:toastyy-rgb-border 6s linear infinite}
+html:not([data-fx="off"])[data-ui-theme="rgb-rainbow"],
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"],
+html:not([data-fx="off"]) body.theme-rgb-rainbow{
+  animation:toastyy-rgb-accent-cycle 6s linear infinite;
+  --accent:var(--toastyy-rgb-accent);
+  --accent-strong:var(--toastyy-rgb-strong);
+  --accent-hover:var(--toastyy-rgb-accent);
+  --border-subtle:color-mix(in srgb,var(--toastyy-rgb-accent) 28%,transparent);
+  --border-strong:color-mix(in srgb,var(--toastyy-rgb-accent) 56%,transparent);
+}
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .row-panel,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .modal-card,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .hud-bar,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .cast-dock,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .cooler-bar,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .status-banner,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .stat-box,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] .pill-zone,
+html:not([data-fx="off"]) body[data-ui-theme="rgb-rainbow"] #toastyy-bar,
+html:not([data-fx="off"]) body.theme-rgb-rainbow #toastyy-bar{animation:toastyy-rgb-border 6s linear infinite}
 html:not([data-fx="off"]) body[data-ui-theme="opal"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="opal"] .modal-card{animation:toastyy-opal-border 4.5s ease-in-out infinite}
 html:not([data-fx="off"]) body[data-ui-theme="trippy"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="trippy"] .modal-card{animation:toastyy-trippy-border 4s linear infinite}
 html:not([data-fx="off"]) body[data-ui-theme="starlight"] .row-panel,html:not([data-fx="off"]) body[data-ui-theme="starlight"] .modal-card{animation:toastyy-starlight-border 5s ease-in-out infinite}
@@ -816,9 +856,55 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
       if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return "off";
       return isMobileDevice() ? "off" : "full";
     },
+    isDevUnlocked() {
+      return readValue(DEV_UNLOCK_KEY) === "1";
+    },
+    devUnlock(code) {
+      const clean = String(code || "").trim().toLowerCase();
+      if (fnv1aHex(clean) !== DEV_CODE_HASH) return false;
+      writeValue(DEV_UNLOCK_KEY, "1");
+      API.unlockTheme("northern-lights");
+      window.dispatchEvent(new CustomEvent("toastyy-dev-unlock", { detail: { unlocked: true } }));
+      return true;
+    },
+    devLock() {
+      try { localStorage.removeItem(DEV_UNLOCK_KEY); } catch (_) {}
+      const dom = /(^|\.)toastyy\.art$/.test(location.hostname) ? ";domain=.toastyy.art" : "";
+      document.cookie = `${DEV_UNLOCK_KEY}=;path=/;max-age=0;SameSite=Lax${dom}`;
+      API.lockTheme("northern-lights");
+      window.dispatchEvent(new CustomEvent("toastyy-dev-unlock", { detail: { unlocked: false } }));
+      return true;
+    },
+    bindDevTrigger(el) {
+      if (!el || el.__toastyyDevTriggerBound) return;
+      el.__toastyyDevTriggerBound = true;
+      let taps = 0;
+      let timer = 0;
+      el.addEventListener("click", () => {
+        taps += 1;
+        clearTimeout(timer);
+        if (taps >= 5) {
+          taps = 0;
+          const input = window.prompt("Dev code (or enter 'lock' to reset):");
+          if (!input) return;
+          const clean = input.trim().toLowerCase();
+          if (clean === "lock") {
+            API.devLock();
+            window.alert("Dev unlock cleared.");
+          } else if (API.devUnlock(clean)) {
+            window.alert("Dev mode: all themes unlocked!");
+          } else {
+            window.alert("Invalid code.");
+          }
+          return;
+        }
+        timer = setTimeout(() => { taps = 0; }, 2200);
+      });
+    },
     isUnlocked(id) {
       const t = THEMES.find((x) => x.id === id);
       if (!t || !t.secret) return true;
+      if (API.isDevUnlocked()) return true;
       try { return localStorage.getItem("toastyy_unlock_" + id) === "1"; } catch (_) { return false; }
     },
     unlockTheme(id) {
