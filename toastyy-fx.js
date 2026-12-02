@@ -371,22 +371,60 @@ html:not([data-fx="off"]) body[data-ui-theme="diamond-sparkly"] .row-panel,html:
     }
 
     if (FX.names.includes("rainbow")) {
-      const bands = FX.mode === "low" ? 3 : 5;
-      const waveAmp = 24 + rBass * 20 + rKick * 18;
-      const bandAlpha = Math.min(0.20, 0.075 + rMid * 0.055 + rKick * 0.065);
-      for (let i = 0; i < bands; i++) {
-        const base = FX.h * (0.2 + i * 0.16);
-        const hue = (FX.t * 36 + i * 62 + rHigh * 25) % 360;
+      // Pete's Pretzels signature Moving RGB Rainbow:
+      // 1) Trippy rotating rainbow sacred-geometry prism petals (distinct from Fly Fishing's Kaleidoscope rings)
+      // 2) Full-spectrum RGB 4-point diamond stars twinkling & flaring on beats
+      const cx = FX.w * 0.5;
+      const cy = FX.h * 0.48;
+      const maxR = Math.hypot(FX.w, FX.h) * 0.68;
+      const layers = FX.mode === "low" ? 4 : 7;
+      const steps = FX.mode === "low" ? 48 : 84;
+      const pulseR = 1 + rBass * 0.14 + rKick * 0.18;
+      const layerAlpha = Math.min(0.38, 0.16 + rMid * 0.08 + rKick * 0.14);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineWidth = 1.8 + rKick * 2.1;
+      for (let i = 0; i < layers; i++) {
+        const prog = ((FX.t * 0.14 + i / layers) % 1);
+        const baseR = (36 + prog * maxR) * pulseR;
+        const petals = i % 2 === 0 ? 6 : 8;
+        const rot = FX.t * (0.28 + i * 0.04) * (i % 2 === 0 ? 1 : -1);
+        const hue = (FX.t * 52 + i * 52 + rHigh * 35) % 360;
+        const petalDepth = (0.20 + 0.09 * Math.sin(FX.t * 1.1 + i)) * (1 + rBass * 0.35 + rKick * 0.45);
         ctx.beginPath();
-        ctx.moveTo(0, base);
-        for (let x = 0; x <= FX.w; x += 24) {
-          ctx.lineTo(x, base + Math.sin(x * 0.006 + FX.t * (0.9 + i * 0.15) + i) * waveAmp);
+        for (let s = 0; s <= steps; s++) {
+          const ang = (s / steps) * Math.PI * 2;
+          const wave = Math.cos(ang * petals + rot * 2.2) * petalDepth
+                     + Math.sin(ang * (petals * 0.5) - rot * 1.4) * (petalDepth * 0.45);
+          const rad = baseR * (1 + wave);
+          const px = cx + Math.cos(ang + rot) * rad;
+          const py = cy + Math.sin(ang + rot) * rad;
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
-        ctx.lineTo(FX.w, base + 70 + rKick * 16);
-        ctx.lineTo(0, base + 70 + rKick * 16);
         ctx.closePath();
-        ctx.fillStyle = `hsla(${hue.toFixed(0)}, 92%, 60%, ${bandAlpha.toFixed(3)})`;
-        ctx.fill();
+        const a = layerAlpha * (1 - prog * 0.62) * Math.min(1, prog * 4.5);
+        ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 100%, 62%, ${a.toFixed(3)})`;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Full-spectrum RGB diamond sparkle stars (like Diamond Sparkly, shifting through RGB hues)
+      const starCount = FX.mode === "low" ? 16 : 34;
+      const glint = Math.min(1, rHigh * 0.8 + rKick * 0.6);
+      for (let i = 0; i < Math.min(starCount, FX.particles.length); i++) {
+        const p = FX.particles[i];
+        const baseTw = Math.pow(0.5 + 0.5 * Math.sin(FX.t * (1.8 + p.s) + p.p), 3);
+        const tw = Math.min(1, baseTw + glint * (i % 3 === 0 ? 0.55 : 0.24));
+        if (tw > 0.1) {
+          const hue = (FX.t * 65 + p.hue + i * 24) % 360;
+          const sz = (4.5 + p.r * 1.15) * (1 + glint * 0.55);
+          const col = `hsl(${hue.toFixed(0)}, 100%, 66%)`;
+          drawSparkleStar(ctx, p.x, p.y, sz, col, Math.min(0.95, tw * (0.76 + glint * 0.24)));
+          if (tw > 0.55) {
+            drawSparkleStar(ctx, p.x, p.y, sz * 0.48, "#ffffff", Math.min(0.9, tw * 0.72));
+          }
+        }
       }
     }
 
