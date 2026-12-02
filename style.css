@@ -1435,6 +1435,22 @@ html[data-fx="off"] .module-card:hover {
 
 /* ---------- Full Mobile UX & Touch Polish ---------- */
 @media (max-width: 768px) {
+  /* Kill expensive mobile backdrop blur & isolate scene/cooler repaints */
+  .hud-bar,
+  .status-banner,
+  .cast-dock,
+  .modal-backdrop,
+  .catch-card,
+  .row-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .scene-stage {
+    contain: layout style paint;
+  }
+  .cooler-strip {
+    contain: layout style;
+  }
   .hud-bar {
     padding: 8px 10px;
     gap: 8px;

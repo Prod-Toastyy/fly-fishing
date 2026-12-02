@@ -1219,6 +1219,7 @@
     // Single lightweight 8fps (125ms) tick driving both now-playing & active/hovered track row
     setInterval(() => {
       if (document.hidden) return;
+      if (window.innerWidth <= 768 && !host.classList.contains("mobile-open")) return;
 
       if (pillShouldScroll) {
         if (pillPauseTicks > 0) {
@@ -1338,8 +1339,7 @@
       }
       meter.ensureGraph();
       applyOutputGain(false);
-      audio.playbackRate = Number((1 + xyNormX * 0.35).toFixed(2));
-      if ("preservesPitch" in audio) audio.preservesPitch = false;
+      commitPlaybackRate(computeTargetRate(xyNormX), true);
 
       const p = audio.play();
       if (p && typeof p.then === "function") {
@@ -1685,27 +1685,52 @@
     let lastAppliedRate = 1;
     let lastRateApplyMs = 0;
     let pendingRateTimer = 0;
-    if ("preservesPitch" in audio) audio.preservesPitch = false;
+
+    function computeTargetRate(nx) {
+      const mob = isMobileDeck();
+      const spanDown = mob ? 0.25 : 0.35;
+      const rate = nx < 0 ? 1 + nx * spanDown : 1 + nx * 0.35;
+      return Math.max(mob ? 0.75 : 0.65, Math.min(1.35, Number(rate.toFixed(2))));
+    }
+
+    function applyAudioPlaybackRate(rate, mob) {
+      // Desktop: preservesPitch=false gives full tape/vinyl pitch shift (0.65x..1.35x).
+      // Mobile/iOS WebKit: playbackRate < 1.0 with preservesPitch=false through a
+      // MediaElementAudioSourceNode triggers CoreAudio ring-buffer glitching; keeping
+      // preservesPitch=true below 1.0x uses AVFoundation's clean time-stretch while
+      // keeping pitched speedup at >= 1.0x.
+      const preserve = Boolean(mob && rate < 1.0);
+      try {
+        if ("preservesPitch" in audio) audio.preservesPitch = preserve;
+        if ("webkitPreservesPitch" in audio) audio.webkitPreservesPitch = preserve;
+        if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = preserve;
+        audio.playbackRate = rate;
+      } catch (_) {}
+    }
 
     function commitPlaybackRate(rate, immediate = false) {
-      const clamped = Math.max(0.65, Math.min(1.35, Number(rate.toFixed(2))));
-      if (!immediate && Math.abs(clamped - lastAppliedRate) < 0.02) return;
-      const minGap = isMobileDeck() ? 95 : 30;
-      const now = performance.now();
+      const mob = isMobileDeck();
+      const clamped = Math.max(mob ? 0.75 : 0.65, Math.min(1.35, Number(rate.toFixed(2))));
       if (pendingRateTimer) {
         clearTimeout(pendingRateTimer);
         pendingRateTimer = 0;
       }
+      // On mobile, never spam audio.playbackRate mid-drag (forces AVPlayer flushes on iOS);
+      // apply cleanly once on release / tap / reset / play.
+      if (mob && !immediate) return;
+      if (!immediate && Math.abs(clamped - lastAppliedRate) < 0.02) return;
+      const minGap = 30;
+      const now = performance.now();
       if (immediate || now - lastRateApplyMs >= minGap) {
         lastRateApplyMs = now;
         lastAppliedRate = clamped;
-        try { audio.playbackRate = clamped; } catch (_) {}
+        applyAudioPlaybackRate(clamped, mob);
       } else {
         pendingRateTimer = setTimeout(() => {
           pendingRateTimer = 0;
           lastRateApplyMs = performance.now();
           lastAppliedRate = clamped;
-          try { audio.playbackRate = clamped; } catch (_) {}
+          applyAudioPlaybackRate(clamped, mob);
         }, minGap - (now - lastRateApplyMs));
       }
     }
@@ -1715,7 +1740,7 @@
       xyNormY = Math.max(-1, Math.min(1, ny));
       xyPuck.style.left = `${(xyNormX * 0.5 + 0.5) * 100}%`;
       xyPuck.style.top = `${(-xyNormY * 0.5 + 0.5) * 100}%`;
-      const rate = Number((1 + xyNormX * 0.35).toFixed(2));
+      const rate = computeTargetRate(xyNormX);
       commitPlaybackRate(rate, immediate);
       const tonePct = Math.round(xyNormY * 100);
       xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;

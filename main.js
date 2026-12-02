@@ -210,7 +210,7 @@ class FlyFishingGame {
       chip.className = "cooler-chip" + (it.isShiny ? " is-shiny" : "");
       chip.style.borderColor = rar.color;
       chip.title = `${it.name} — ${it.lengthIn}" — $${(it.value * sellMult).toFixed(2)}`;
-      chip.appendChild(createFishArtElement(getFishById(it.id), { shiny: it.isShiny, size: 26 }));
+      chip.appendChild(createFishArtElement(getFishById(it.id), { shiny: it.isShiny, size: 26, useImg: true }));
       el.appendChild(chip);
     }
   }
@@ -1189,6 +1189,8 @@ class FlyFishingGame {
         ? GameState.activeBaitBonus.rareMult
         : 1.0;
 
+      let passiveCaughtAny = false;
+      let passiveShouldCheckTrophies = false;
       while (this.passiveAccumulator >= 1) {
         this.passiveAccumulator -= 1;
         if (GameState.cooler.length >= cap && !GameState.options.autoSellWhenFull) {
@@ -1228,8 +1230,14 @@ class FlyFishingGame {
         }
         const wasNewSpecies = !(GameState.book[roll.species.id] && GameState.book[roll.species.id].caughtCount > 0);
         recordFishInBook(roll);
-        window.FishingAchievements?.check(false);
+        passiveCaughtAny = true;
         if (wasNewSpecies || roll.isShiny) {
+          passiveShouldCheckTrophies = true;
+        }
+      }
+      if (passiveCaughtAny) {
+        window.FishingAchievements?.check(false);
+        if (passiveShouldCheckTrophies) {
           this.company?.checkNewTrophyThemes();
         }
         this.renderHud();

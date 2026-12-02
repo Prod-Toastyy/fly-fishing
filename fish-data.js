@@ -170,10 +170,35 @@ function preloadAllFishImages() {
   }
 }
 
-function createFishArtElement(species, { shiny = false, size = 64, silhouette = false } = {}) {
+const _vectorFishDataUrlCache = {};
+
+function getFishArtDataUrl(species, { shiny = false, silhouette = false } = {}) {
+  const sp = species || FISH_SPECIES[0];
+  const isShiny = Boolean(shiny && !silhouette);
+  const key = `${sp.id}:${isShiny ? 1 : 0}:${silhouette ? 1 : 0}`;
+  if (_vectorFishDataUrlCache[key]) return _vectorFishDataUrlCache[key];
+  const svgStr = buildVectorFishSvg(sp, { shiny: isShiny, size: 120, silhouette: Boolean(silhouette) });
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
+  _vectorFishDataUrlCache[key] = url;
+  return url;
+}
+
+function createFishArtElement(species, { shiny = false, size = 64, silhouette = false, useImg = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "fish-art-slot" + (shiny && !silhouette ? " is-shiny" : "") + (silhouette ? " is-silhouette" : "");
   const sp = species || FISH_SPECIES[0];
+  if (useImg) {
+    const img = document.createElement("img");
+    img.src = getFishArtDataUrl(sp, { shiny, silhouette });
+    img.alt = "";
+    img.decoding = "async";
+    img.draggable = false;
+    img.width = Math.round(size);
+    img.height = Math.round((size * 68) / 120);
+    img.style.display = "block";
+    wrap.appendChild(img);
+    return wrap;
+  }
   wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, size, silhouette });
   return wrap;
 }

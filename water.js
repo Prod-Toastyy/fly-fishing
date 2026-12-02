@@ -838,7 +838,12 @@ class WaterScene {
     this.lastRenderMs = 0;
     this.forceRedraw = true;
     this._lastZoneId = null;
+    this._lastVisualSig = "";
     this._bgCache = null;
+    this._sceneryCache = null;
+    this._dangleSettled = false;
+    this._sizedKey = "";
+    this._resizeTimer = 0;
 
     this.dpr = 1;
     this.unit = 1;
@@ -867,7 +872,14 @@ class WaterScene {
     }
     this.applyCanvasVisibility();
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    window.addEventListener("resize", () => {
+      clearTimeout(this._resizeTimer);
+      this._resizeTimer = setTimeout(() => this.resize(), 150);
+    });
+  }
+
+  markDirty() {
+    this.forceRedraw = true;
   }
 
   applyCanvasVisibility() {
@@ -881,6 +893,9 @@ class WaterScene {
     this.quality = next;
     this.lastRenderMs = 0;
     this.forceRedraw = true;
+    this._sceneryCache = null;
+    this._dangleSettled = false;
+    this._sizedKey = "";
     if (next === "off") {
       this.particles.length = 0;
       this.splashes.length = 0;
@@ -894,7 +909,12 @@ class WaterScene {
   }
 
   initWebGL() {
-    const gl = this.glCanvas.getContext("webgl", { antialias: true, alpha: false });
+    const mob = Boolean(window.ToastyyFX && typeof window.ToastyyFX.isMobile === "function" && window.ToastyyFX.isMobile());
+    const gl = this.glCanvas.getContext("webgl", {
+      antialias: !mob,
+      alpha: false,
+      powerPreference: mob ? "low-power" : "default"
+    });
     if (!gl) return;
 
     const compile = (type, src) => {
@@ -939,15 +959,21 @@ class WaterScene {
 
   resize() {
     const rect = this.glCanvas.parentElement.getBoundingClientRect();
-    const maxDpr = this.quality === "off" ? 1 : (this.quality === "low" ? 1.25 : 2);
-    this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    const w = Math.max(1, Math.floor(rect.width * this.dpr));
-    const h = Math.max(1, Math.floor(rect.height * this.dpr));
+    const mob = Boolean(window.ToastyyFX && typeof window.ToastyyFX.isMobile === "function" && window.ToastyyFX.isMobile());
+    const maxDpr = this.quality === "off" ? 1 : (this.quality === "low" ? (mob ? 1 : 1.25) : (mob ? 1.5 : 2));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const w = Math.max(1, Math.floor(rect.width * nextDpr));
+    const h = Math.max(1, Math.floor(rect.height * nextDpr));
+    const sizedKey = `${w}x${h}@${nextDpr}:${this.quality}:${this.useWebGL ? 1 : 0}`;
+    if (sizedKey === this._sizedKey) return;
+    this._sizedKey = sizedKey;
 
+    this.dpr = nextDpr;
     this.overlayCanvas.width = w;
     this.overlayCanvas.height = h;
     this.unit = Math.max(0.95, Math.min(1.9, rect.height / 190)) * this.dpr;
     this._bgCache = null;
+    this._sceneryCache = null;
     this.forceRedraw = true;
 
     if (this.quality !== "off" && this.useWebGL && this.gl) {
@@ -968,6 +994,9 @@ class WaterScene {
   }
 
   setBobber(active, biting = false) {
+    if (this.bobberState.active !== active || this.bobberState.biting !== biting) {
+      this.forceRedraw = true;
+    }
     this.bobberState.active = active;
     this.bobberState.biting = biting;
   }
@@ -1082,17 +1111,34 @@ class WaterScene {
   }
 
   render(nowMs, zoneId = "pier") {
+    const boatTier = typeof getCurrentBoatTier === "function" ? getCurrentBoatTier() : 1;
+    const ang = (typeof GameState !== "undefined" && GameState && GameState.angler) ? GameState.angler : null;
+    const visualSig = ang
+      ? `${zoneId}|${boatTier}|${ang.gender || ""}|${ang.skin || ""}|${ang.hair || ""}|${ang.hairColor || ""}|${ang.hat || ""}|${ang.shirt || ""}|${ang.pants || ""}`
+      : `${zoneId}|${boatTier}`;
+    if (visualSig !== this._lastVisualSig) {
+      this._lastVisualSig = visualSig;
+      this.forceRedraw = true;
+    }
+
     const activeAnim = Boolean(
       this.charge.on || this.pendingLaunch || this.flight || this.retract ||
       this.leap || this.bobberState.biting || this.rod.mode !== "idle" ||
-      this.texts.length > 0 || Math.abs(this.boatRock.a) > 0.002 ||
-      Math.abs(this.boatRock.v) > 0.002 || Math.abs(this.rod.v) > 0.01 ||
-      Math.abs(this.rod.a - ROD.REST) > 0.01
+      this.texts.length > 0 || this.splashes.length > 0 || this.particles.length > 0 ||
+      Math.abs(this.boatRock.a) > 0.002 || Math.abs(this.boatRock.v) > 0.002 ||
+      Math.abs(this.rod.v) > 0.01 || Math.abs(this.rod.a - ROD.REST) > 0.01
     );
-    const minInterval = this.quality === "off"
-      ? (activeAnim ? 33 : 100)
-      : (this.quality === "low" ? 33 : 0);
     const zoneChanged = this._lastZoneId !== zoneId;
+
+    // On Graphics = Off (mobile default, flat water), skip redrawing completely once settled & idle
+    if (this.quality === "off" && !this.forceRedraw && !zoneChanged && !activeAnim && !this.bobberState.active && this._dangleSettled) {
+      this.lastNow = nowMs;
+      return;
+    }
+
+    const minInterval = this.quality === "off"
+      ? (activeAnim ? 33 : 125)
+      : (this.quality === "low" ? 33 : 0);
     if (!this.forceRedraw && !zoneChanged && minInterval > 0 && this.lastRenderMs && (nowMs - this.lastRenderMs) < minInterval) {
       return;
     }
@@ -1204,7 +1250,7 @@ class WaterScene {
     ctx.fillStyle = grad;
     ctx.fillRect(0, baseY - fogH, w, fogH + 8);
 
-    if (this.quality !== "off" && driftSpeed !== 0) {
+    if (this.quality === "full" && driftSpeed !== 0) {
       const banks = 5;
       for (let i = 0; i < banks; i++) {
         const phase = (i / banks + (timeSec * driftSpeed) * (0.7 + (i % 3) * 0.22)) % 1.3;
@@ -1579,18 +1625,41 @@ class WaterScene {
     }
   }
 
+  renderStaticBackdropCache(w, h, u, zoneId, pal) {
+    if (
+      this._sceneryCache &&
+      this._sceneryCache.w === w &&
+      this._sceneryCache.h === h &&
+      this._sceneryCache.zoneId === zoneId &&
+      this._sceneryCache.quality === this.quality
+    ) {
+      return this._sceneryCache.canvas;
+    }
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d");
+    this.render2DWaterBackdrop(octx, w, h, pal, zoneId);
+    const flatWaterY = () => h * WATERLINE;
+    this.drawZoneScenery(octx, w, h, flatWaterY, u, zoneId, 0, 0);
+    this._sceneryCache = { w, h, zoneId, quality: this.quality, canvas: off };
+    return off;
+  }
+
   renderForeground(w, h, timeSec, dt, zoneId = "pier", useShader = true, pal = ZONE_PALETTES.pier) {
     const ctx = this.overlayCtx;
-    if (useShader) {
-      ctx.clearRect(0, 0, w, h);
-    } else {
-      this.render2DWaterBackdrop(ctx, w, h, pal, zoneId);
-    }
     const u = this.unit;
     const waveAmp = useShader ? 1 : 0;
     const waterY = (xr) => h * WATERLINE - (waveAmp ? this.sampleWaveOffset(xr, timeSec) * h : 0);
 
-    this.drawZoneScenery(ctx, w, h, waterY, u, zoneId, timeSec, waveAmp);
+    if (useShader) {
+      ctx.clearRect(0, 0, w, h);
+      this.drawZoneScenery(ctx, w, h, waterY, u, zoneId, timeSec, waveAmp);
+    } else {
+      // Single cached bitmap blit for sky, water, mountains, fog, lighthouse & pier dock!
+      const cached = this.renderStaticBackdropCache(w, h, u, zoneId, pal);
+      ctx.drawImage(cached, 0, 0);
+    }
     this.updateRod(dt);
 
     const br = this.boatRock;
@@ -1809,6 +1878,18 @@ class WaterScene {
       d.vy += (140 * (ty - d.y) - 9 * d.vy) * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
+      if (
+        Math.abs(d.vx) < 0.35 && Math.abs(d.vy) < 0.35 &&
+        Math.abs(d.x - tx) < 0.45 && Math.abs(d.y - ty) < 0.45
+      ) {
+        d.x = tx;
+        d.y = ty;
+        d.vx = 0;
+        d.vy = 0;
+        this._dangleSettled = true;
+      } else {
+        this._dangleSettled = false;
+      }
       drawLine(tipX, tipY, d.x, d.y, 3 * u);
       ctx.fillStyle = "#e76f51";
       ctx.beginPath();
@@ -1816,6 +1897,7 @@ class WaterScene {
       ctx.fill();
     } else {
       this.dangle.ready = false;
+      this._dangleSettled = false;
     }
 
     if (this.leap) {
