@@ -158,17 +158,148 @@ class CompanyUI {
 
   async initCloudSync() {
     if (typeof CloudSave === "undefined") return;
-    CloudSave.onChange = () => this.renderAccount();
+    this.bindStandaloneUsernameModal();
+    CloudSave.onChange = () => {
+      this.renderAccount();
+      if (window.FishingMultiplayer && typeof window.FishingMultiplayer.syncPresence === "function") {
+        window.FishingMultiplayer.syncPresence();
+      }
+    };
     this.renderAccount();
     const ready = await CloudSave.init();
     if (!ready) return;
     const existingUser = await CloudSave.getSessionUser();
+    if (existingUser) {
+      await CloudSave.fetchProfile();
+    }
     this.renderAccount();
     if (existingUser) {
+      this.maybePromptLegacyUsername(false);
       await this.syncWithCloud({ silent: true });
     } else {
       this.clearCrossGameUnlocks();
     }
+  }
+
+  maybePromptLegacyUsername(force = false) {
+    if (typeof CloudSave === "undefined" || !CloudSave.user) return;
+    if (!force && (!CloudSave.needsUsername || CloudSave.isUsernamePromptDismissed())) return;
+
+    // Inside persistent toastyy.art shell: let the parent shell show the single unified prompt
+    try {
+      if (window.parent && window.parent !== window && window.parent.ToastyyShell &&
+          typeof window.parent.ToastyyShell.openUsernamePrompt === "function") {
+        if (window.parent.ToastyyShell.openUsernamePrompt({ force })) return;
+      }
+    } catch (_) {}
+
+    const modal = document.getElementById("modal-username-prompt");
+    if (!modal) return;
+    const input = document.getElementById("legacy-username-input");
+    const status = document.getElementById("legacy-username-status");
+    const fb = document.getElementById("legacy-username-feedback");
+    if (input) input.value = "";
+    if (status) { status.textContent = ""; status.className = "acct-username-status"; }
+    if (fb) { fb.textContent = ""; fb.className = "acct-msg"; }
+    modal.classList.remove("hidden");
+    setTimeout(() => { try { input && input.focus(); } catch (_) {} }, 40);
+  }
+
+  _bindLiveUsernameCheck(inputEl, statusEl) {
+    if (!inputEl || !statusEl) return;
+    let timer = null;
+    let seq = 0;
+    inputEl.addEventListener("input", () => {
+      clearTimeout(timer);
+      const raw = inputEl.value.trim();
+      statusEl.className = "acct-username-status";
+      if (!raw) {
+        statusEl.textContent = "";
+        return;
+      }
+      const v = typeof CloudSave !== "undefined" && CloudSave.validateUsername
+        ? CloudSave.validateUsername(raw)
+        : { ok: true, clean: raw };
+      if (!v.ok) {
+        statusEl.textContent = v.error;
+        statusEl.className = "acct-username-status is-bad";
+        return;
+      }
+      statusEl.textContent = "Checking availability…";
+      const mySeq = ++seq;
+      timer = setTimeout(async () => {
+        if (typeof CloudSave === "undefined") return;
+        const res = await CloudSave.checkUsernameAvailable(v.clean);
+        if (mySeq !== seq) return;
+        statusEl.className = "acct-username-status";
+        if (res.skipped) {
+          statusEl.textContent = "";
+        } else if (res.ok && res.available) {
+          statusEl.textContent = "✓ Available";
+          statusEl.className = "acct-username-status is-ok";
+        } else if (res.ok && !res.available) {
+          statusEl.textContent = "✗ Already taken";
+          statusEl.className = "acct-username-status is-bad";
+        } else {
+          statusEl.textContent = res.reason || "";
+        }
+      }, 350);
+    });
+  }
+
+  bindStandaloneUsernameModal() {
+    if (this._usernameModalBound) return;
+    this._usernameModalBound = true;
+    const modal = document.getElementById("modal-username-prompt");
+    const input = document.getElementById("legacy-username-input");
+    const status = document.getElementById("legacy-username-status");
+    const fb = document.getElementById("legacy-username-feedback");
+    const saveBtn = document.getElementById("btn-save-legacy-username");
+    const skipBtn = document.getElementById("btn-skip-legacy-username");
+    const closeBtn = document.getElementById("btn-close-username-prompt");
+    if (!modal) return;
+
+    this._bindLiveUsernameCheck(input, status);
+
+    const closeModal = (dismiss = true) => {
+      modal.classList.add("hidden");
+      if (dismiss && typeof CloudSave !== "undefined" && CloudSave.needsUsername) {
+        CloudSave.dismissUsernamePrompt();
+      }
+    };
+
+    closeBtn?.addEventListener("click", () => closeModal(true));
+    skipBtn?.addEventListener("click", () => closeModal(true));
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal(true);
+    });
+
+    const doSave = async () => {
+      const raw = (input?.value || "").trim();
+      const v = CloudSave.validateUsername(raw);
+      if (!v.ok) {
+        if (fb) { fb.className = "acct-msg is-warn"; fb.textContent = v.error; }
+        return;
+      }
+      if (saveBtn) saveBtn.disabled = true;
+      if (fb) { fb.className = "acct-msg"; fb.textContent = "Saving username…"; }
+      try {
+        const saved = await CloudSave.claimUsername(v.clean);
+        closeModal(false);
+        this.renderAccount();
+        this.game?.showToast?.(`Username set to @${saved}!`);
+      } catch (err) {
+        if (fb) {
+          fb.className = "acct-msg is-warn";
+          fb.textContent = err && err.message ? err.message : "Could not save username.";
+        }
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    };
+
+    saveBtn?.addEventListener("click", doSave);
+    input?.addEventListener("keydown", (e) => { if (e.key === "Enter") doSave(); });
   }
 
   async syncWithCloud({ silent = false, forcePush = false } = {}) {
@@ -341,6 +472,7 @@ class CompanyUI {
     GameState.company = { name: v.name, emblem: this.editor.getEmblem() };
     saveGameToLocal(true, true);
     if (window.FishingLeaderboard) window.FishingLeaderboard.push(true);
+    window.FishingMultiplayer?.syncLocalState();
     this.updateHud();
     this.closeSetup();
     this.game.showToast(first ? `Welcome aboard, ${v.name}!` : "Company updated.");
@@ -359,8 +491,9 @@ class CompanyUI {
     const caught = GameState.totalCaughtAllTime || 0;
     const lv = typeof getAnglerLevel === "function" ? getAnglerLevel() : (GameState.level || 1);
     const { pct } = this.game.bookUI.getCompletionStats("all");
+    const modLuck = typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0;
     this.$("company-menu-stats").textContent =
-      `Lv. ${lv} • ${caught.toLocaleString()} fish caught • ${GameState.pearls} Pearls • Collection ${pct}%`;
+      `Lv. ${lv} • ${caught.toLocaleString()} fish • ${GameState.pearls} Pearls • Luck ${modLuck.toFixed(2)}× • Book ${pct}%`;
 
     const earn = typeof getPendingPrestigePearls === "function"
       ? getPendingPrestigePearls()
@@ -480,14 +613,14 @@ class CompanyUI {
   }
 
   isTrophyUnlocked(trophyId) {
-    if (trophyId === "prestige") return (Number(GameState.pearls) || 0) >= 1;
+    if (trophyId === "prestige") return ((Number(GameState.pearls) || 0) + (Number(GameState.pearlLuckLevel) || 0)) >= 1;
     if (trophyId === "shinies_3") return this.getTotalShinyCount() >= 3;
     if (trophyId === "book_complete") return this.isBookComplete();
     if (trophyId === "all_achievements") {
       if (window.FishingAchievements && typeof window.FishingAchievements.hasAll === "function") {
         return window.FishingAchievements.hasAll();
       }
-      const total = typeof FISHING_ACHIEVEMENTS !== "undefined" ? FISHING_ACHIEVEMENTS.length : 18;
+      const total = typeof FISHING_ACHIEVEMENTS !== "undefined" ? FISHING_ACHIEVEMENTS.length : 20;
       return Array.isArray(GameState.achievements) && GameState.achievements.length >= total;
     }
     return false;
@@ -692,12 +825,24 @@ class CompanyUI {
     }
 
     if (cloud.user) {
-      box.appendChild(msg(`Signed in as ${cloud.user.email}`, "is-ok"));
-      box.appendChild(msg("Same login as Pete's Pretzels. Your Fly Fishing save syncs automatically to the cloud."));
+      const signedInLabel = cloud.username
+        ? `Signed in as @${cloud.username} (${cloud.user.email || "account"})`
+        : `Signed in as ${cloud.user.email}`;
+      box.appendChild(msg(signedInLabel, "is-ok"));
+      box.appendChild(msg("Same login across toastyy.art, Fly Fishing, and Pete's Pretzels. Your save syncs automatically to the cloud."));
       const status = msg(cloud.lastError || "", cloud.lastError ? "is-warn" : "");
 
       const row = document.createElement("div");
       row.className = "ee-row";
+
+      if (cloud.profileLoaded && cloud.profilesAvailable && !cloud.username) {
+        const pickBtn = document.createElement("button");
+        pickBtn.type = "button";
+        pickBtn.className = "btn btn-accent";
+        pickBtn.textContent = "Pick Username";
+        pickBtn.addEventListener("click", () => this.maybePromptLegacyUsername(true));
+        row.appendChild(pickBtn);
+      }
 
       const syncBtn = document.createElement("button");
       syncBtn.type = "button";
@@ -707,6 +852,7 @@ class CompanyUI {
         syncBtn.disabled = true;
         status.className = "acct-msg";
         status.textContent = "Syncing…";
+        await cloud.fetchProfile();
         const res = await this.syncWithCloud({ silent: false });
         syncBtn.disabled = false;
         status.className = "acct-msg " + (res.ok ? "is-ok" : "is-warn");
@@ -732,7 +878,34 @@ class CompanyUI {
       return;
     }
 
-    box.appendChild(msg("Use your Pete's Pretzels login, or create a new account to sync your save across devices."));
+    box.appendChild(msg("Use your Toastyy / Pete's Pretzels login, or create a new account to sync your save across devices."));
+
+    const tabs = document.createElement("div");
+    tabs.className = "acct-auth-tabs";
+    const tabIn = document.createElement("button");
+    tabIn.type = "button";
+    tabIn.className = "btn btn-ghost is-active";
+    tabIn.textContent = "Log In";
+    const tabUp = document.createElement("button");
+    tabUp.type = "button";
+    tabUp.className = "btn btn-ghost";
+    tabUp.textContent = "Create Account";
+    tabs.append(tabIn, tabUp);
+
+    const usernameWrap = document.createElement("div");
+    usernameWrap.className = "hidden";
+    const usernameInput = document.createElement("input");
+    usernameInput.type = "text";
+    usernameInput.maxLength = 20;
+    usernameInput.placeholder = "Username (unique, 3–20 chars)";
+    usernameInput.autocomplete = "username";
+    usernameInput.className = "acct-input";
+    const usernameStatus = document.createElement("div");
+    usernameStatus.className = "acct-username-status";
+    usernameStatus.setAttribute("aria-live", "polite");
+    usernameWrap.append(usernameInput, usernameStatus);
+    this._bindLiveUsernameCheck(usernameInput, usernameStatus);
+
     const email = document.createElement("input");
     email.type = "email";
     email.placeholder = "Email";
@@ -747,9 +920,47 @@ class CompanyUI {
 
     const row = document.createElement("div");
     row.className = "ee-row";
+    let authMode = "in";
+
+    const inBtn = document.createElement("button");
+    inBtn.type = "button";
+    inBtn.className = "btn btn-accent";
+    inBtn.textContent = "Log In";
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "btn btn-accent hidden";
+    upBtn.textContent = "Create Account";
+
+    const setMode = (mode) => {
+      authMode = mode;
+      const isUp = mode === "up";
+      tabIn.classList.toggle("is-active", !isUp);
+      tabUp.classList.toggle("is-active", isUp);
+      usernameWrap.classList.toggle("hidden", !isUp);
+      inBtn.classList.toggle("hidden", isUp);
+      upBtn.classList.toggle("hidden", !isUp);
+      pass.autocomplete = isUp ? "new-password" : "current-password";
+      status.textContent = "";
+      status.className = "acct-msg";
+      if (isUp) setTimeout(() => { try { usernameInput.focus(); } catch (_) {} }, 20);
+    };
+
+    tabIn.addEventListener("click", () => setMode("in"));
+    tabUp.addEventListener("click", () => setMode("up"));
+
     const run = async (kind) => {
       const em = email.value.trim();
       const pw = pass.value;
+      const un = usernameInput.value.trim();
+      if (kind === "up") {
+        const v = cloud.validateUsername(un);
+        if (!v.ok) {
+          status.className = "acct-msg is-warn";
+          status.textContent = v.error;
+          return;
+        }
+      }
       if (!em || (kind === "up" ? pw.length < 6 : !pw)) {
         status.className = "acct-msg is-warn";
         status.textContent = kind === "up"
@@ -758,18 +969,21 @@ class CompanyUI {
         return;
       }
       status.className = "acct-msg";
-      status.textContent = kind === "in" ? "Logging in…" : "Creating account…";
+      status.textContent = kind === "in" ? "Logging in…" : "Checking username & creating account…";
       try {
         if (kind === "in") {
           const data = await cloud.signIn(em, pw);
-          if (data && data.user) await this.syncWithCloud({ silent: false });
+          if (data && data.user) {
+            this.maybePromptLegacyUsername(false);
+            await this.syncWithCloud({ silent: false });
+          }
         } else {
-          const data = await cloud.signUp(em, pw);
+          const data = await cloud.signUp(em, pw, un);
           if (data && data.session && data.user) {
             await this.syncWithCloud({ silent: false });
           } else {
             status.className = "acct-msg is-ok";
-            status.textContent = "Account created — check your email to confirm, then log in.";
+            status.textContent = `Account @${un} created — check your email to confirm, then log in.`;
           }
         }
       } catch (err) {
@@ -777,18 +991,10 @@ class CompanyUI {
         status.textContent = err && err.message ? err.message : "Something went wrong.";
       }
     };
-    const inBtn = document.createElement("button");
-    inBtn.type = "button";
-    inBtn.className = "btn btn-accent";
-    inBtn.textContent = "Log In";
     inBtn.addEventListener("click", () => run("in"));
-    const upBtn = document.createElement("button");
-    upBtn.type = "button";
-    upBtn.className = "btn btn-ghost";
-    upBtn.textContent = "Sign Up";
     upBtn.addEventListener("click", () => run("up"));
-    pass.addEventListener("keydown", (e) => { if (e.key === "Enter") run("in"); });
+    pass.addEventListener("keydown", (e) => { if (e.key === "Enter") run(authMode); });
     row.append(inBtn, upBtn);
-    box.append(email, pass, row, status);
+    box.append(tabs, usernameWrap, email, pass, row, status);
   }
 }

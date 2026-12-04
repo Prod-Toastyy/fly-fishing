@@ -865,6 +865,8 @@ class WaterScene {
     this.splashes = [];
     this.particles = [];
     this.texts = [];
+    this.remotePlayers = [];
+    this.remoteCatchFx = new Map(); // memberId -> { untilMs, fishName, color, badge, isSpecial, pulseUntilMs }
     this.lastNow = 0;
 
     if (this.quality !== "off") {
@@ -1037,27 +1039,59 @@ class WaterScene {
     this.bobberState.biting = false;
   }
 
-  launchFish(species, isShiny, color, onDone) {
+  launchFish(species, isShiny, color, onDone, modifier = null) {
     const u = this.unit;
     const sx = this.bobPos.x || this.overlayCanvas.width * 0.5;
     const sy = this.bobPos.y || this.overlayCanvas.height * 0.4;
+    const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(modifier) : null;
     this.leap = {
       t: 0,
-      dur: 0.78,
+      dur: modInfo ? 0.92 : 0.78,
       sx, sy,
       ex: this.boatPos.x + (this.boatPos.ox || 0) - 2 * u,
       ey: this.boatPos.y - 30 * u,
-      H: 62 * u,
+      H: (modInfo ? 74 : 62) * u,
       species,
       isShiny,
-      color: color || "#ffffff",
+      modifier: modInfo ? modInfo.id : null,
+      modColor: modInfo ? modInfo.color : null,
+      color: (modInfo && modInfo.color) || color || "#ffffff",
       spin: (Math.random() < 0.5 ? -1 : 1) * Math.PI * 1.6,
       onDone
     };
-    this.ringSplash(sx, sy, 0.6, "#ffffff");
-    this.dropletBurst(sx, sy, 0.7, isShiny ? "#f6bd60" : "#ffffff", 12);
+    this.ringSplash(sx, sy, modInfo ? 0.9 : 0.6, modInfo ? modInfo.color : "#ffffff");
+    this.dropletBurst(sx, sy, modInfo ? 0.95 : 0.7, modInfo ? modInfo.color : (isShiny ? "#f6bd60" : "#ffffff"), modInfo ? 22 : 12);
+    if (modInfo) {
+      this.popText(sx, sy - 26 * u, modInfo.badgeText, modInfo.color, 15);
+    }
     this.bobberState.active = false;
     this.bobberState.biting = false;
+  }
+
+  setRemotePlayers(players) {
+    this.remotePlayers = Array.isArray(players) ? players.slice(0, 3) : [];
+    this.forceRedraw = true;
+  }
+
+  triggerRemoteCatch(memberId, payload) {
+    if (!memberId || !payload) return;
+    const now = performance.now();
+    const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(payload.modifier) : null;
+    const rarInfo = (typeof RARITY_CONFIG === "object" && RARITY_CONFIG[payload.rarity]) || { color: "#f2f7fb" };
+    const isSpecial = Boolean(modInfo || payload.isShiny || payload.rarity === "legendary");
+    const badge = modInfo
+      ? modInfo.badgeText
+      : (payload.isShiny ? "✨ SHINY" : (payload.rarity === "legendary" ? "👑 LEGENDARY" : ""));
+    this.remoteCatchFx.set(memberId, {
+      startedMs: now,
+      untilMs: now + (isSpecial ? 4200 : 2600),
+      pulseUntilMs: now + 1100,
+      fishName: String(payload.fishName || "Fish"),
+      badge,
+      color: (modInfo && modInfo.color) || (payload.isShiny ? "#ffd166" : rarInfo.color),
+      isSpecial
+    });
+    this.forceRedraw = true;
   }
 
   spawnSplash(x, y, color = "#fff3b0") {
@@ -1120,18 +1154,34 @@ class WaterScene {
   render(nowMs, zoneId = "pier") {
     const boatTier = typeof getCurrentBoatTier === "function" ? getCurrentBoatTier() : 1;
     const ang = (typeof GameState !== "undefined" && GameState && GameState.angler) ? GameState.angler : null;
+    const peerSig = this.remotePlayers.length
+      ? this.remotePlayers.map((p) => `${p.id}:${p.boatTier}:${p.level}:${p.name}`).join(",")
+      : "";
     const visualSig = ang
-      ? `${zoneId}|${boatTier}|${ang.gender || ""}|${ang.skin || ""}|${ang.hair || ""}|${ang.hairColor || ""}|${ang.hat || ""}|${ang.shirt || ""}|${ang.pants || ""}`
-      : `${zoneId}|${boatTier}`;
+      ? `${zoneId}|${boatTier}|${ang.body || ""}|${ang.skin || ""}|${ang.hairStyle || ""}|${ang.hairColor || ""}|${ang.hat || ""}|${ang.hatColor || ""}|${ang.outfitColor || ""}|${peerSig}`
+      : `${zoneId}|${boatTier}|${peerSig}`;
     if (visualSig !== this._lastVisualSig) {
       this._lastVisualSig = visualSig;
       this.forceRedraw = true;
+    }
+
+    let hasActiveRemoteFx = false;
+    if (this.remoteCatchFx.size > 0) {
+      for (const [id, fx] of this.remoteCatchFx.entries()) {
+        if (nowMs >= fx.untilMs) {
+          this.remoteCatchFx.delete(id);
+          this.forceRedraw = true;
+        } else {
+          hasActiveRemoteFx = true;
+        }
+      }
     }
 
     const activeAnim = Boolean(
       this.charge.on || this.pendingLaunch || this.flight || this.retract ||
       this.leap || this.bobberState.biting || this.rod.mode !== "idle" ||
       this.texts.length > 0 || this.splashes.length > 0 || this.particles.length > 0 ||
+      hasActiveRemoteFx ||
       Math.abs(this.boatRock.a) > 0.002 || Math.abs(this.boatRock.v) > 0.002 ||
       Math.abs(this.rod.v) > 0.01 || Math.abs(this.rod.a - ROD.REST) > 0.01
     );
@@ -1667,6 +1717,11 @@ class WaterScene {
       const cached = this.renderStaticBackdropCache(w, h, u, zoneId, pal);
       ctx.drawImage(cached, 0, 0);
     }
+
+    if (this.remotePlayers && this.remotePlayers.length > 0) {
+      this.drawRemotePartyBoats(ctx, w, h, waterY, u, timeSec, waveAmp);
+    }
+
     this.updateRod(dt);
 
     const br = this.boatRock;
@@ -1914,17 +1969,18 @@ class WaterScene {
       const x = L.sx + (L.ex - L.sx) * p;
       const y = L.sy + (L.ey - L.sy) * p - 4 * L.H * p * (1 - p);
       const rot = L.spin * p;
-      const sc = 0.55 + 0.45 * Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5);
+      const giantBoost = L.modifier === "giant" ? 1.28 : (L.modifier === "prismatic" ? 1.14 : 1.0);
+      const sc = (0.55 + 0.45 * Math.sin(Math.min(1, p * 1.6) * Math.PI * 0.5)) * giantBoost;
 
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.scale(sc, sc);
       if (this.quality === "full") {
-        ctx.shadowColor = L.isShiny ? "rgba(246,189,96,0.95)" : L.color;
-        ctx.shadowBlur = (L.isShiny ? 18 : 8) * u;
+        ctx.shadowColor = L.modColor || (L.isShiny ? "rgba(246,189,96,0.95)" : L.color);
+        ctx.shadowBlur = (L.modifier ? 22 : (L.isShiny ? 18 : 8)) * u;
       }
-      const img = getFishImageSync(L.species, L.isShiny);
+      const img = getFishImageSync(L.species, L.isShiny, L.modifier);
       if (img && img.complete && img.naturalWidth > 0) {
         const maxDim = 96 * u;
         const ar = img.naturalWidth / Math.max(1, img.naturalHeight);
@@ -1934,18 +1990,22 @@ class WaterScene {
       }
       ctx.restore();
 
-      if (this.quality === "full" ? (L.isShiny || Math.random() < 0.35) : (this.quality === "low" && L.isShiny)) {
+      if (this.quality === "full" ? (L.modifier || L.isShiny || Math.random() < 0.35) : (this.quality === "low" && (L.isShiny || L.modifier))) {
+        const rainbowCols = ["#ff595e", "#ffca3a", "#8ac926", "#4cc9f0", "#c77dff"];
+        const pColor = (L.modifier === "rainbow" || L.modifier === "prismatic")
+          ? rainbowCols[Math.floor(Math.random() * rainbowCols.length)]
+          : (L.modColor || (L.isShiny ? "#f6e08a" : "#ffffff"));
         this.particles.push({
-          x, y, vx: (Math.random() - 0.5) * 30 * u, vy: (Math.random() - 0.5) * 30 * u, g: 0,
-          life: 0.45, max: 0.45, r: (L.isShiny ? 2.4 : 1.5) * u,
-          color: L.isShiny ? "#f6e08a" : "#ffffff"
+          x, y, vx: (Math.random() - 0.5) * 42 * u, vy: (Math.random() - 0.5) * 42 * u, g: 0,
+          life: L.modifier ? 0.62 : 0.45, max: L.modifier ? 0.62 : 0.45, r: (L.modifier ? 2.9 : (L.isShiny ? 2.4 : 1.5)) * u,
+          color: pColor
         });
       }
 
       if (p >= 1) {
         this.leap = null;
-        this.dropletBurst(L.ex, L.ey + 10 * u, 0.4, "#ffffff", 6);
-        this.boatRock.v += 0.35;
+        this.dropletBurst(L.ex, L.ey + 10 * u, L.modifier ? 0.85 : 0.4, L.modColor || "#ffffff", L.modifier ? 18 : 6);
+        this.boatRock.v += L.modifier ? 0.55 : 0.35;
         if (typeof L.onDone === "function") L.onDone();
       }
     }
@@ -1996,6 +2056,160 @@ class WaterScene {
       ctx.strokeText(t.text, t.x, t.y);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, t.x, t.y);
+      ctx.restore();
+    }
+  }
+
+  drawRemotePartyBoats(ctx, w, h, waterY, u, timeSec, waveAmp) {
+    // 3 spacious mid-water slots flanking the player's boat (x=0.24), never overlapping dock or cast dial
+    const slots = [
+      { xr: 0.45, yOff: -0.024, scale: 0.74 },
+      { xr: 0.64, yOff: -0.032, scale: 0.68 },
+      { xr: 0.80, yOff: -0.022, scale: 0.71 }
+    ];
+    const nowMs = performance.now();
+    const isOff = this.quality === "off";
+
+    for (let i = 0; i < Math.min(3, this.remotePlayers.length); i++) {
+      const peer = this.remotePlayers[i];
+      const slot = slots[i];
+      const boatObj = typeof getBoatByTier === "function"
+        ? getBoatByTier(peer.boatTier || 1)
+        : { id: "boat_pier_skiff" };
+      const vecBoat = VECTOR_BOATS[boatObj.id] || VECTOR_BOATS.jon_boat_1;
+      const sc = u * slot.scale;
+      const bx = w * slot.xr;
+      const bob = (!isOff && waveAmp) ? Math.sin(timeSec * 1.9 + i * 2.1) * 1.8 * u : 0;
+      const by = waterY(slot.xr) + h * slot.yOff + bob;
+      const tilt = (!isOff && waveAmp) ? Math.cos(slot.xr * 16.0 + timeSec * 2.1 + i) * 0.036 : 0;
+
+      const fx = this.remoteCatchFx.get(peer.id);
+      const pulsing = Boolean(fx && nowMs < fx.pulseUntilMs);
+      const rodAngle = pulsing ? -1.12 : ROD.REST;
+      const dir = { x: Math.cos(rodAngle), y: Math.sin(rodAngle) };
+      const pivot = { x: ROD.PX, y: ROD.PY };
+      const rodLen = 40;
+      const tipL = { x: pivot.x + rodLen * dir.x, y: pivot.y + rodLen * dir.y };
+      const ctrl = { x: pivot.x + 0.5 * rodLen * dir.x - dir.y * 2, y: pivot.y + 0.5 * rodLen * dir.y + dir.x * 2 };
+      const offX = vecBoat.w * (vecBoat.anglerX || 0);
+      const offY = vecBoat.anglerY || 0;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(tilt);
+      ctx.scale(sc, sc);
+      ctx.globalAlpha = 0.94;
+
+      vecBoat.draw(ctx, vecBoat.w);
+
+      ctx.save();
+      ctx.translate(offX, offY);
+      drawAnglerCharacter(ctx, peer.angler, {
+        lean: pulsing ? -0.1 : 0,
+        hip: { x: 0, y: -4 },
+        pivot, tipL, ctrl, dir,
+        showRod: true
+      });
+      ctx.restore();
+
+      if (typeof vecBoat.drawFront === "function") {
+        vecBoat.drawFront(ctx, vecBoat.w);
+      }
+      ctx.restore();
+
+      // Gentle cast line & small bobber out in front of remote boat
+      const cosT = Math.cos(tilt);
+      const sinT = Math.sin(tilt);
+      const tipLx = tipL.x + offX;
+      const tipLy = tipL.y + offY;
+      const tipX = bx + (tipLx * cosT - tipLy * sinT) * sc;
+      const tipY = by + (tipLx * sinT + tipLy * cosT) * sc;
+      const bobXr = Math.min(0.95, slot.xr + 0.055);
+      const bobX = w * bobXr;
+      const bobY = waterY(bobXr) + (pulsing && !isOff ? Math.sin(timeSec * 28) * 2.5 * u : 0);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(235, 245, 255, 0.45)";
+      ctx.lineWidth = Math.max(1, 0.9 * u);
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.quadraticCurveTo((tipX + bobX) * 0.5, (tipY + bobY) * 0.5 + 8 * u, bobX, bobY);
+      ctx.stroke();
+
+      ctx.fillStyle = pulsing ? "#ff595e" : "#f6bd60";
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 3.1 * u * slot.scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (pulsing && !isOff) {
+        const ringR = (5 + ((nowMs - fx.startedMs) * 0.018) % 12) * u * slot.scale;
+        ctx.strokeStyle = fx.color || "#fff3b0";
+        ctx.globalAlpha = 0.75;
+        ctx.lineWidth = 1.4 * u;
+        ctx.beginPath();
+        ctx.ellipse(bobX, bobY, ringR, ringR * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crisp Name + Level pill above remote boat
+      const label = `${peer.name} · Lv.${peer.level || 1}`;
+      const tagY = by - 40 * sc;
+      ctx.save();
+      const fontSize = Math.max(9.5, 10.5 * u * 0.85);
+      ctx.font = `700 ${fontSize}px Inter, "Segoe UI", sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const padX = 6 * u * 0.85;
+      const pillW = tw + padX * 2;
+      const pillH = fontSize + 6 * u * 0.85;
+      const rx = bx - pillW * 0.5;
+      const ry = tagY - pillH;
+      const rad = pillH * 0.5;
+
+      ctx.fillStyle = "rgba(9, 18, 30, 0.74)";
+      ctx.strokeStyle = "rgba(186, 224, 255, 0.38)";
+      ctx.lineWidth = Math.max(1, 1 * u * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(rx + rad, ry);
+      ctx.lineTo(rx + pillW - rad, ry);
+      ctx.arcTo(rx + pillW, ry, rx + pillW, ry + rad, rad);
+      ctx.arcTo(rx + pillW, ry + pillH, rx + pillW - rad, ry + pillH, rad);
+      ctx.lineTo(rx + rad, ry + pillH);
+      ctx.arcTo(rx, ry + pillH, rx, ry + rad, rad);
+      ctx.arcTo(rx, ry, rx + rad, ry, rad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f2f7fb";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, bx, ry + pillH * 0.52);
+
+      // Floating catch callout bubble above name tag
+      if (fx && nowMs < fx.untilMs) {
+        const rem = (fx.untilMs - nowMs) / 1000;
+        const alpha = Math.min(1, rem / 0.5);
+        const rise = isOff ? 0 : Math.min(10 * u, ((nowMs - fx.startedMs) / 1000) * 3 * u);
+        const bubbleText = fx.badge ? `${fx.badge} ${fx.fishName}!` : `🐟 ${fx.fishName}`;
+        ctx.globalAlpha = alpha;
+        ctx.font = `800 ${Math.max(9.5, 10 * u * 0.85)}px Inter, "Segoe UI", sans-serif`;
+        const bw = ctx.measureText(bubbleText).width + 12 * u * 0.85;
+        const bh = fontSize + 7 * u * 0.85;
+        const bLeft = bx - bw * 0.5;
+        const bTop = ry - bh - 5 * u - rise;
+
+        ctx.fillStyle = fx.isSpecial ? "rgba(24, 18, 42, 0.90)" : "rgba(12, 24, 38, 0.86)";
+        ctx.strokeStyle = fx.color || "#f6bd60";
+        ctx.lineWidth = Math.max(1.2, (fx.isSpecial ? 1.8 : 1.1) * u * 0.8);
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bLeft, bTop, bw, bh, 6 * u) : ctx.rect(bLeft, bTop, bw, bh);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = fx.color || "#fff3b0";
+        ctx.fillText(bubbleText, bx, bTop + bh * 0.52);
+      }
       ctx.restore();
     }
   }

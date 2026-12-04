@@ -5,6 +5,128 @@ const RARITY_CONFIG = {
   legendary: { label: "Legendary", color: "#f6bd60", rarityBonus: 0.50 }
 };
 
+/* Rare Fish Modifiers (independent roll from Shiny; shiny-Pokemon rare at base ~1 in 407 combined) */
+const FISH_MODIFIERS = {
+  giant: {
+    id: "giant",
+    label: "Giant",
+    shortLabel: "Giant",
+    icon: "▲",
+    valueMult: 2,
+    xpMult: 1.5,
+    lengthMult: 1.45,
+    baseOdds: 800,
+    baseProb: 1 / 800,
+    color: "#ff9f43",
+    accent: "#ffd8a8",
+    glow: "rgba(255, 159, 67, 0.80)",
+    badgeText: "✦ GIANT · 2×"
+  },
+  golden: {
+    id: "golden",
+    label: "Golden",
+    shortLabel: "Gold",
+    icon: "★",
+    valueMult: 3,
+    xpMult: 2.0,
+    lengthMult: 1.0,
+    baseOdds: 1500,
+    baseProb: 1 / 1500,
+    color: "#ffd166",
+    accent: "#fff3bf",
+    glow: "rgba(255, 209, 102, 0.88)",
+    badgeText: "✦ GOLDEN · 3×"
+  },
+  ghost: {
+    id: "ghost",
+    label: "Ghost",
+    shortLabel: "Ghost",
+    icon: "◈",
+    valueMult: 4,
+    xpMult: 2.5,
+    lengthMult: 1.0,
+    baseOdds: 3000,
+    baseProb: 1 / 3000,
+    color: "#a5f3fc",
+    accent: "#ddd6fe",
+    glow: "rgba(165, 243, 252, 0.85)",
+    badgeText: "✦ GHOST · 4×"
+  },
+  rainbow: {
+    id: "rainbow",
+    label: "Rainbow",
+    shortLabel: "Rainbow",
+    icon: "🌈",
+    valueMult: 5,
+    xpMult: 3.0,
+    lengthMult: 1.0,
+    baseOdds: 6000,
+    baseProb: 1 / 6000,
+    color: "#f472b6",
+    accent: "#67e8f9",
+    glow: "rgba(244, 114, 182, 0.88)",
+    badgeText: "✦ RAINBOW · 5×"
+  },
+  prismatic: {
+    id: "prismatic",
+    label: "Prismatic",
+    shortLabel: "Prism",
+    icon: "❖",
+    valueMult: 10,
+    xpMult: 5.0,
+    lengthMult: 1.15,
+    baseOdds: 25000,
+    baseProb: 1 / 25000,
+    color: "#e0e7ff",
+    accent: "#f0abfc",
+    glow: "rgba(196, 181, 253, 0.96)",
+    badgeText: "✦ PRISMATIC · 10×"
+  }
+};
+
+const FISH_MODIFIER_ORDER = ["giant", "golden", "ghost", "rainbow", "prismatic"];
+const FISH_MODIFIER_ROLL_ORDER = ["prismatic", "rainbow", "ghost", "golden", "giant"];
+const BASE_ANY_MODIFIER_PROB = FISH_MODIFIER_ORDER.reduce((sum, id) => sum + FISH_MODIFIERS[id].baseProb, 0);
+
+let _forcedNextModifier = null;
+
+function setForcedNextModifier(modKey) {
+  if (!modKey) {
+    _forcedNextModifier = null;
+    return null;
+  }
+  const normalized = String(modKey).toLowerCase().trim();
+  if (!FISH_MODIFIERS[normalized]) return null;
+  _forcedNextModifier = normalized;
+  return normalized;
+}
+
+function getFishModifierInfo(modKey) {
+  if (!modKey || typeof modKey !== "string") return null;
+  return FISH_MODIFIERS[modKey] || null;
+}
+
+function rollFishModifier(modifierLuckMult = 1.0, { consumeForced = true } = {}) {
+  if (consumeForced && _forcedNextModifier && FISH_MODIFIERS[_forcedNextModifier]) {
+    const forced = _forcedNextModifier;
+    _forcedNextModifier = null;
+    return forced;
+  }
+  const safeLuck = Number.isFinite(modifierLuckMult) && modifierLuckMult > 0
+    ? Math.min(5.0, Math.max(0.1, modifierLuckMult))
+    : 1.0;
+
+  // Non-overlapping cumulative probability roll from rarest to most common.
+  // Sum of base probabilities is ~0.002457 (1 in 407); even at 5x max it is ~0.01228 (< 1).
+  const r = Math.random();
+  let acc = 0;
+  for (const id of FISH_MODIFIER_ROLL_ORDER) {
+    acc += FISH_MODIFIERS[id].baseProb * safeLuck;
+    if (r < acc) return id;
+  }
+  return null;
+}
+
 const FISH_SPECIES = [
   // Home Pier
   { id: "pier_bluegill",    name: "Dockside Bluegill",  zone: "pier",  rarity: "common",    baseValue: 8,   minLen: 6,  maxLen: 12, weight: 42, bodyColor: "#4f8fc0", finColor: "#f2b84b", accentColor: "#24506e", shape: "round" },
@@ -50,7 +172,14 @@ function getFishByZone(zoneId) {
   return FISH_SPECIES.filter((f) => f.zone === zoneId);
 }
 
-function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shinyBoostMult = 1.0) {
+function rollFishCatch(
+  zoneId,
+  castQualityMult = 1.0,
+  rareBoostMult = 1.0,
+  shinyBoostMult = 1.0,
+  modifierLuckMult = 1.0,
+  rollOpts = {}
+) {
   const resolvedZoneId = typeof normalizeZoneId === "function" ? normalizeZoneId(zoneId) : zoneId;
   let pool = getFishByZone(resolvedZoneId);
   if (!pool || pool.length === 0) {
@@ -61,6 +190,7 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
   const safeCastMult = Number.isFinite(castQualityMult) && castQualityMult > 0 ? castQualityMult : 1.0;
   const safeRareMult = Number.isFinite(rareBoostMult) && rareBoostMult > 0 ? rareBoostMult : 1.0;
   const safeShinyMult = Number.isFinite(shinyBoostMult) && shinyBoostMult > 0 ? shinyBoostMult : 1.0;
+  const safeModLuck = Number.isFinite(modifierLuckMult) && modifierLuckMult > 0 ? modifierLuckMult : 1.0;
 
   const weighted = pool.map((fish) => {
     const isHigherRarity = fish.rarity !== "common";
@@ -83,9 +213,17 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
     }
   }
 
-  const lengthIn = Number((chosen.minLen + Math.random() * (chosen.maxLen - chosen.minLen)).toFixed(1));
-  const sizeRatio = (lengthIn - chosen.minLen) / Math.max(1, chosen.maxLen - chosen.minLen);
-  const isShiny = Math.random() < Math.min(0.45, 0.04 * safeShinyMult);
+  const baseLengthIn = chosen.minLen + Math.random() * (chosen.maxLen - chosen.minLen);
+  const sizeRatio = (baseLengthIn - chosen.minLen) / Math.max(1, chosen.maxLen - chosen.minLen);
+  const isShiny = typeof rollOpts.forceShiny === "boolean"
+    ? rollOpts.forceShiny
+    : Math.random() < Math.min(0.45, 0.04 * safeShinyMult);
+
+  const modifier = rollOpts.forceModifier !== undefined
+    ? (FISH_MODIFIERS[rollOpts.forceModifier] ? rollOpts.forceModifier : null)
+    : rollFishModifier(safeModLuck, { consumeForced: rollOpts.consumeForced !== false });
+  const modInfo = getFishModifierInfo(modifier);
+  const lengthIn = Number((baseLengthIn * (modInfo ? modInfo.lengthMult : 1.0)).toFixed(1));
 
   const zoneObj = getZoneById(resolvedZoneId);
   const rarityBonus = (RARITY_CONFIG[chosen.rarity] && RARITY_CONFIG[chosen.rarity].rarityBonus) || 0;
@@ -95,19 +233,22 @@ function rollFishCatch(zoneId, castQualityMult = 1.0, rareBoostMult = 1.0, shiny
     (0.85 + sizeRatio * 0.55) *
     (1 + rarityBonus) *
     safeCastMult *
-    (isShiny ? 2.25 : 1.0);
+    (isShiny ? 2.25 : 1.0) *
+    (modInfo ? modInfo.valueMult : 1.0);
 
   return {
     species: chosen,
     lengthIn,
     isShiny,
+    modifier,
     value: Math.max(1, Math.round(rawValue * 100) / 100)
   };
 }
 
-function buildVectorFishSvg(species, { shiny = false, size = 64, silhouette = false } = {}) {
+function buildVectorFishSvg(species, { shiny = false, modifier = null, size = 64, silhouette = false } = {}) {
+  const cleanMod = !silhouette && modifier && FISH_MODIFIERS[modifier] ? modifier : null;
   if (typeof buildSpeciesFishSvg === "function") {
-    const custom = buildSpeciesFishSvg(species, { shiny, size, silhouette });
+    const custom = buildSpeciesFishSvg(species, { shiny, modifier: cleanMod, size, silhouette });
     if (custom) return custom;
   }
 
@@ -141,23 +282,26 @@ function buildVectorFishSvg(species, { shiny = false, size = 64, silhouette = fa
     ? "M36 27 Q56 18 82 28"
     : "M46 21 Q58 10 70 22";
 
-  const glowFilter = shiny
-    ? `<defs><filter id="g-${species.id}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#ffd166" flood-opacity="0.9"/></filter></defs>`
+  const modInfo = getFishModifierInfo(cleanMod);
+  const glowColor = modInfo ? modInfo.color : "#ffd166";
+  const glowFilter = (shiny || modInfo)
+    ? `<defs><filter id="g-${species.id}-${cleanMod || "s"}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="${glowColor}" flood-opacity="0.9"/></filter></defs>`
     : "";
 
-  const filterAttr = shiny ? ` filter="url(#g-${species.id})"` : "";
+  const filterAttr = (shiny || modInfo) ? ` filter="url(#g-${species.id}-${cleanMod || "s"})"` : "";
 
   return `<svg viewBox="0 0 120 68" width="${size}" height="${Math.round((size * 68) / 120)}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${glowFilter}<g${filterAttr}><path d="${tailPath}" fill="${fin}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round"/><path d="${dorsalPath}" fill="${fin}" stroke="${accent}" stroke-width="1.6" stroke-linejoin="round"/><path d="${bodyPath}" fill="${body}" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${stripes}<path d="M52 35 Q60 44 68 35" fill="${fin}" stroke="${accent}" stroke-width="1.5"/><circle cx="34" cy="29" r="3.4" fill="#ffffff"/><circle cx="33.3" cy="29" r="1.8" fill="#101820"/></g></svg>`;
 }
 
 const _vectorFishCanvasCache = {};
 
-function getFishImageSync(species, isShiny = false) {
+function getFishImageSync(species, isShiny = false, modifier = null) {
   if (!species) return null;
-  const key = `${species.id}:${isShiny ? 1 : 0}`;
+  const cleanMod = modifier && FISH_MODIFIERS[modifier] ? modifier : "";
+  const key = `${species.id}:${isShiny ? 1 : 0}:${cleanMod}`;
   if (_vectorFishCanvasCache[key]) return _vectorFishCanvasCache[key];
 
-  const svgStr = buildVectorFishSvg(species, { shiny: Boolean(isShiny), size: 160 });
+  const svgStr = buildVectorFishSvg(species, { shiny: Boolean(isShiny), modifier: cleanMod || null, size: 160 });
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
   _vectorFishCanvasCache[key] = img;
@@ -172,24 +316,30 @@ function preloadAllFishImages() {
 
 const _vectorFishDataUrlCache = {};
 
-function getFishArtDataUrl(species, { shiny = false, silhouette = false } = {}) {
+function getFishArtDataUrl(species, { shiny = false, modifier = null, silhouette = false } = {}) {
   const sp = species || FISH_SPECIES[0];
   const isShiny = Boolean(shiny && !silhouette);
-  const key = `${sp.id}:${isShiny ? 1 : 0}:${silhouette ? 1 : 0}`;
+  const cleanMod = !silhouette && modifier && FISH_MODIFIERS[modifier] ? modifier : "";
+  const key = `${sp.id}:${isShiny ? 1 : 0}:${cleanMod}:${silhouette ? 1 : 0}`;
   if (_vectorFishDataUrlCache[key]) return _vectorFishDataUrlCache[key];
-  const svgStr = buildVectorFishSvg(sp, { shiny: isShiny, size: 120, silhouette: Boolean(silhouette) });
+  const svgStr = buildVectorFishSvg(sp, { shiny: isShiny, modifier: cleanMod || null, size: 120, silhouette: Boolean(silhouette) });
   const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
   _vectorFishDataUrlCache[key] = url;
   return url;
 }
 
-function createFishArtElement(species, { shiny = false, size = 64, silhouette = false, useImg = false } = {}) {
+function createFishArtElement(species, { shiny = false, modifier = null, size = 64, silhouette = false, useImg = false } = {}) {
+  const cleanMod = !silhouette && modifier && FISH_MODIFIERS[modifier] ? modifier : null;
   const wrap = document.createElement("div");
-  wrap.className = "fish-art-slot" + (shiny && !silhouette ? " is-shiny" : "") + (silhouette ? " is-silhouette" : "");
+  wrap.className =
+    "fish-art-slot" +
+    (shiny && !silhouette ? " is-shiny" : "") +
+    (cleanMod ? ` is-modified mod-${cleanMod}` : "") +
+    (silhouette ? " is-silhouette" : "");
   const sp = species || FISH_SPECIES[0];
   if (useImg) {
     const img = document.createElement("img");
-    img.src = getFishArtDataUrl(sp, { shiny, silhouette });
+    img.src = getFishArtDataUrl(sp, { shiny, modifier: cleanMod, silhouette });
     img.alt = "";
     img.decoding = "async";
     img.draggable = false;
@@ -199,6 +349,6 @@ function createFishArtElement(species, { shiny = false, size = 64, silhouette = 
     wrap.appendChild(img);
     return wrap;
   }
-  wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, size, silhouette });
+  wrap.innerHTML = buildVectorFishSvg(sp, { shiny: shiny && !silhouette, modifier: cleanMod, size, silhouette });
   return wrap;
 }

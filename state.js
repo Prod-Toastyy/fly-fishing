@@ -250,6 +250,67 @@ const NET_CATALOG = [
   }
 ];
 
+/* Rare Modifier Luck Charms (Tackle Store -> Luck tab). Scales Modifier Luck from 1.00x up to 3.50x via cash,
+ * plus up to +1.00x permanent via Pearl Blessing (4.50x max so modifiers always stay rare & exciting). */
+const LUCK_CATALOG = [
+  {
+    id: "luck_clover",
+    category: "luck",
+    name: "Lucky Clover Hook",
+    desc: "Hand-stamped four-leaf swivel that boosts Rare Fish Modifier odds by +0.35×.",
+    cost: 180,
+    reqLevel: 1,
+    modifierLuckBonus: 0.35,
+    reqResearch: null
+  },
+  {
+    id: "luck_feather",
+    category: "luck",
+    name: "Gilded Feather Charm",
+    desc: "Iridescent fly dressing that increases Rare Fish Modifier odds by +0.45×.",
+    cost: 3200,
+    reqLevel: 15,
+    modifierLuckBonus: 0.45,
+    reqResearch: null
+  },
+  {
+    id: "luck_jade",
+    category: "luck",
+    name: "Jade Drift Sinker",
+    desc: "Carved river-jade weight that raises Rare Fish Modifier odds by +0.50×.",
+    cost: 28000,
+    reqLevel: 32,
+    modifierLuckBonus: 0.50,
+    reqResearch: "res_carbon_tackle"
+  },
+  {
+    id: "luck_moonstone",
+    category: "luck",
+    name: "Moonstone Swivel",
+    desc: "Shimmering lunar swivel that lifts Rare Fish Modifier odds by +0.60×.",
+    cost: 220000,
+    reqLevel: 52,
+    modifierLuckBonus: 0.60,
+    reqResearch: "res_current_mastery"
+  },
+  {
+    id: "luck_prism",
+    category: "luck",
+    name: "Aurora Prism Lure",
+    desc: "Refracting deepwater prism that boosts Rare Fish Modifier odds by +0.60×.",
+    cost: 1650000,
+    reqLevel: 72,
+    modifierLuckBonus: 0.60,
+    reqResearch: "res_offshore_gear"
+  }
+];
+
+const PEARL_LUCK_CONFIG = {
+  maxLevel: 4,
+  bonusPerLevel: 0.25,
+  costs: [1, 2, 3, 4] // Mastery Pearls per rank (permanent across Prestige)
+};
+
 const RESEARCH_CATALOG = [
   {
     id: "res_drift_nets",
@@ -358,7 +419,7 @@ function getShopCatalog() {
     cost: b.baseCost,
     reqResearch: boatResearchMap[b.tier] || null
   }));
-  return [...POLE_CATALOG, ...BAIT_CATALOG, ...boats, ...DOCK_CATALOG, ...NET_CATALOG];
+  return [...POLE_CATALOG, ...BAIT_CATALOG, ...boats, ...DOCK_CATALOG, ...NET_CATALOG, ...LUCK_CATALOG];
 }
 
 const SHOP_CATALOG = getShopCatalog();
@@ -399,11 +460,38 @@ function getLevelLuckMultiplier() {
   return mult;
 }
 
+function getModifierLuckMultiplier() {
+  let bonus = 0;
+  for (const l of LUCK_CATALOG) {
+    if (Array.isArray(GameState.ownedItems) && GameState.ownedItems.includes(l.id)) {
+      bonus += l.modifierLuckBonus || 0;
+    }
+  }
+  const pearlLv = Math.max(0, Math.min(PEARL_LUCK_CONFIG.maxLevel, Math.floor(Number(GameState.pearlLuckLevel) || 0)));
+  bonus += pearlLv * PEARL_LUCK_CONFIG.bonusPerLevel;
+  return Math.round((1.0 + bonus) * 100) / 100;
+}
+
+function getNextPearlLuckCost() {
+  const lv = Math.max(0, Math.floor(Number(GameState.pearlLuckLevel) || 0));
+  if (lv >= PEARL_LUCK_CONFIG.maxLevel) return null;
+  return PEARL_LUCK_CONFIG.costs[lv] || (lv + 1);
+}
+
+function getPartyXpMultiplier() {
+  if (window.FishingMultiplayer && typeof window.FishingMultiplayer.getXpMultiplier === "function") {
+    const m = Number(window.FishingMultiplayer.getXpMultiplier());
+    if (Number.isFinite(m) && m >= 1) return m;
+  }
+  return 1.0;
+}
+
 function getXpMultiplier() {
   let mult = getPearlXpMultiplier();
   for (const r of RESEARCH_CATALOG) {
     if (r.xpMult && isResearched(r.id)) mult *= r.xpMult;
   }
+  mult *= getPartyXpMultiplier();
   return mult;
 }
 
@@ -475,12 +563,14 @@ function computeCatchXp(roll, { active = true, castBandId = "yellow" } = {}) {
   const rarityMultMap = { common: 1.0, uncommon: 1.4, rare: 2.0, legendary: 3.5 };
   const rarityMult = rarityMultMap[roll.species.rarity] || 1.0;
   const shinyMult = roll.isShiny ? 2.5 : 1.0;
+  const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(roll.modifier) : null;
+  const modifierXpMult = modInfo && modInfo.xpMult ? modInfo.xpMult : 1.0;
   let sourceMult = 0.22; // passive net / offline haul
   if (active) {
     const bandMultMap = { green: 1.5, yellow: 1.15, orange: 1.0, red: 0.85 };
     sourceMult = bandMultMap[castBandId] || 1.0;
   }
-  return Math.max(1, Math.round(baseXp * rarityMult * shinyMult * sourceMult * getXpMultiplier()));
+  return Math.max(1, Math.round(baseXp * rarityMult * shinyMult * modifierXpMult * sourceMult * getXpMultiplier()));
 }
 
 function awardAnglerXp(amount) {
@@ -616,6 +706,7 @@ function createDefaultState() {
       caughtCount: 0,
       bestLen: 0,
       shinyCount: 0,
+      modifiers: {},
       firstCaughtAt: null
     };
   }
@@ -629,6 +720,7 @@ function createDefaultState() {
     cash: 15,
     bait: 25,
     pearls: 0,
+    pearlLuckLevel: 0,
     totalCaughtRun: 0,
     totalCaughtAllTime: 0,
     lifetimeEarnings: 0,
@@ -790,6 +882,9 @@ function applyLoadedState(parsed) {
             || (typeof it.id === "string" && it.id.startsWith("pond_")
               ? FISH_SPECIES.find((f) => f.id === "pier_" + it.id.slice(5))
               : null);
+          const validMod = (typeof it.modifier === "string" && typeof FISH_MODIFIERS === "object" && FISH_MODIFIERS[it.modifier])
+            ? it.modifier
+            : null;
           return {
             ...it,
             id: matchedSpecies ? matchedSpecies.id : (it.id || FISH_SPECIES[0].id),
@@ -797,10 +892,24 @@ function applyLoadedState(parsed) {
             value: finiteOr(it.value, matchedSpecies ? matchedSpecies.baseValue : 1),
             lengthIn: finiteOr(it.lengthIn, matchedSpecies ? matchedSpecies.minLen : 6),
             isShiny: Boolean(it.isShiny),
+            modifier: validMod,
             rarity: it.rarity || (matchedSpecies ? matchedSpecies.rarity : "common")
           };
         })
     : [];
+
+  const sanitizeModifiers = (rawModsA, rawModsB) => {
+    const out = {};
+    for (const src of [rawModsA, rawModsB]) {
+      if (!src || typeof src !== "object") continue;
+      for (const [k, v] of Object.entries(src)) {
+        if (typeof FISH_MODIFIERS === "object" && !FISH_MODIFIERS[k]) continue;
+        const n = Math.max(0, Math.floor(finiteOr(v, 0)));
+        if (n > 0) out[k] = (out[k] || 0) + n;
+      }
+    }
+    return out;
+  };
 
   const rawBook = parsed.book && typeof parsed.book === "object" ? parsed.book : {};
   const book = { ...fresh.book };
@@ -816,6 +925,7 @@ function applyLoadedState(parsed) {
         caughtCount: finiteOr(direct.caughtCount, 0) + finiteOr(legacy.caughtCount, 0),
         bestLen: Math.max(finiteOr(direct.bestLen, 0), finiteOr(legacy.bestLen, 0)),
         shinyCount: finiteOr(direct.shinyCount, 0) + finiteOr(legacy.shinyCount, 0),
+        modifiers: sanitizeModifiers(direct.modifiers, legacy.modifiers),
         firstCaughtAt: direct.firstCaughtAt || legacy.firstCaughtAt || null
       };
     } else {
@@ -825,6 +935,7 @@ function applyLoadedState(parsed) {
         caughtCount: finiteOr(src.caughtCount, 0),
         bestLen: finiteOr(src.bestLen, 0),
         shinyCount: finiteOr(src.shinyCount, 0),
+        modifiers: sanitizeModifiers(src.modifiers, null),
         firstCaughtAt: src.firstCaughtAt || null
       };
     }
@@ -920,6 +1031,7 @@ function applyLoadedState(parsed) {
     cash: cashVal,
     bait: Math.max(0, Math.floor(finiteOr(parsed.bait, fresh.bait))),
     pearls: Math.max(0, Math.floor(finiteOr(parsed.pearls, fresh.pearls))),
+    pearlLuckLevel: Math.max(0, Math.min(PEARL_LUCK_CONFIG.maxLevel, Math.floor(finiteOr(parsed.pearlLuckLevel, 0)))),
     totalCaughtRun: Math.max(0, Math.floor(finiteOr(parsed.totalCaughtRun, fresh.totalCaughtRun))),
     totalCaughtAllTime: caughtAllTime,
     lifetimeEarnings: lifetimeEarningsVal,
@@ -968,7 +1080,8 @@ function computeOfflineProgress() {
   const sellMult = getSellMultiplier();
   for (let i = 0; i < potential; i++) {
     const luckMult = baitRare * getLevelLuckMultiplier();
-    const roll = rollFishCatch(GameState.currentZone, 0.95, luckMult, luckMult);
+    const modLuck = getModifierLuckMultiplier() * 0.5;
+    const roll = rollFishCatch(GameState.currentZone, 0.95, luckMult, luckMult, modLuck, { consumeForced: false });
     if (!roll) continue;
     const baitBonus = GameState.bait > 0 && GameState.activeBaitBonus
       ? GameState.activeBaitBonus.valueBonus
@@ -983,6 +1096,7 @@ function computeOfflineProgress() {
       value: baseVal,
       lengthIn: roll.lengthIn,
       isShiny: roll.isShiny,
+      modifier: roll.modifier || null,
       rarity: roll.species.rarity
     });
     GameState.totalCaughtRun += 1;
@@ -1018,5 +1132,11 @@ function recordFishInBook(roll) {
   }
   if (roll.isShiny) {
     entry.shinyCount += 1;
+  }
+  if (roll.modifier && typeof FISH_MODIFIERS === "object" && FISH_MODIFIERS[roll.modifier]) {
+    if (!entry.modifiers || typeof entry.modifiers !== "object") {
+      entry.modifiers = {};
+    }
+    entry.modifiers[roll.modifier] = (Number(entry.modifiers[roll.modifier]) || 0) + 1;
   }
 }

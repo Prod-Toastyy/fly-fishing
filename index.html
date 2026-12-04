@@ -34,8 +34,9 @@
   <script defer src="company.js"></script>
   <script defer src="leaderboard.js"></script>
 
-  <!-- Collection book & main game loop -->
+  <!-- Collection book, multiplayer lobbies & main game loop -->
   <script defer src="book.js"></script>
+  <script defer src="multiplayer.js"></script>
   <script defer src="main.js"></script>
 </head>
 <body class="theme-pier">
@@ -81,8 +82,14 @@
     </div>
 
     <div class="hud-actions">
+      <button id="hud-party-pill" class="btn btn-party-pill hidden" type="button" title="Open Party Lobby">
+        👥 1/4 · +0% XP
+      </button>
+      <button id="btn-open-party" class="btn btn-ghost" type="button" title="Multiplayer Party Lobby (up to 4 players)">
+        👥 Party
+      </button>
       <button id="btn-open-achievements" class="btn btn-ghost" type="button" title="Achievements &amp; Reward Theme">
-        🏆 <span id="ach-progress-pill" class="mini-badge">0/18</span>
+        🏆 <span id="ach-progress-pill" class="mini-badge">0/20</span>
       </button>
       <button id="btn-open-book" class="btn btn-ghost" type="button">
         Collection <span id="book-progress-pill" class="mini-badge">0%</span>
@@ -145,6 +152,7 @@
           <button type="button" class="btn btn-ghost" data-shop-tab="boats">Boats</button>
           <button type="button" class="btn btn-ghost" data-shop-tab="docks">Docks</button>
           <button type="button" class="btn btn-ghost" data-shop-tab="nets">Nets</button>
+          <button type="button" class="btn btn-ghost" data-shop-tab="luck">🍀 Luck</button>
         </div>
         <div id="grid-shop" class="module-grid"></div>
       </div>
@@ -194,7 +202,7 @@
       <div class="modal-header">
         <div>
           <h2 id="achievements-title">🏆 Angler Achievements</h2>
-          <p id="achievements-summary" class="modal-sub">0 / 18 Achievements Unlocked</p>
+          <p id="achievements-summary" class="modal-sub">0 / 20 Achievements Unlocked</p>
         </div>
         <button class="btn btn-icon modal-close" data-close-modal="modal-achievements" type="button">✕</button>
       </div>
@@ -315,7 +323,8 @@
             <div class="company-head-actions">
               <button id="btn-edit-company" class="btn btn-ghost" type="button">✏️ Edit name &amp; emblem</button>
               <button id="btn-edit-angler" class="btn btn-ghost" type="button">🎣 Customize Angler</button>
-              <button id="btn-company-achievements" class="btn btn-ghost" type="button">🏆 Achievements <span id="company-ach-pill" class="mini-badge">0 / 18</span></button>
+              <button id="btn-company-party" class="btn btn-ghost" type="button">👥 Party Lobby</button>
+              <button id="btn-company-achievements" class="btn btn-ghost" type="button">🏆 Achievements <span id="company-ach-pill" class="mini-badge">0 / 20</span></button>
             </div>
           </div>
         </div>
@@ -389,6 +398,90 @@
           </div>
         </div>
         <div id="angler-controls" class="angler-controls"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Multiplayer Party Lobby -->
+  <div id="modal-party" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="party-modal-title">
+    <div class="modal-card modal-party-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="party-modal-title">👥 Fishing Party Lobby</h2>
+          <p class="modal-sub">Fish together with up to 4 anglers — earn +10% XP per extra party member (max +30%)</p>
+        </div>
+        <button class="btn btn-icon modal-close" data-close-modal="modal-party" type="button">✕</button>
+      </div>
+
+      <div id="party-view-lobby" class="party-lobby-view">
+        <div class="party-callout">
+          Create a 6-character Room ID to invite friends, or join an existing room. Works with both signed-in accounts and guests!
+        </div>
+        <div class="party-actions-grid">
+          <div class="party-action-box">
+            <h3>Start a New Room</h3>
+            <p class="option-subtext">Generates an easy-to-type 6-character code and opens your water to up to 3 friends.</p>
+            <button id="btn-party-create" class="btn btn-accent" type="button">Create Room</button>
+          </div>
+          <div class="party-action-box">
+            <h3>Join with Room ID</h3>
+            <p class="option-subtext">Enter a friend's 6-character Room ID to drop anchor alongside their boat.</p>
+            <div class="party-join-row">
+              <input id="party-code-input" class="party-code-input" type="text" maxlength="6" placeholder="ABCDEF" autocomplete="off" spellcheck="false" aria-label="Room ID" />
+              <button id="btn-party-join" class="btn btn-accent" type="button">Join</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="party-view-room" class="party-room-view hidden">
+        <div class="party-room-bar">
+          <div class="party-room-code-wrap">
+            <span class="party-room-label">ROOM ID</span>
+            <strong id="party-room-code" class="party-room-code">------</strong>
+          </div>
+          <div class="party-room-btns">
+            <button id="btn-party-copy" class="btn btn-accent" type="button">📋 Copy Code</button>
+            <button id="btn-party-leave" class="btn btn-danger" type="button">Leave Room</button>
+          </div>
+        </div>
+
+        <div id="party-xp-banner" class="party-xp-banner"></div>
+
+        <div class="party-section">
+          <h3 class="party-section-title">Party Anglers</h3>
+          <div id="party-members-list" class="party-members-list"></div>
+        </div>
+
+        <div class="party-section">
+          <h3 class="party-section-title">Live Catch Feed</h3>
+          <div id="party-catch-feed" class="party-catch-feed"></div>
+        </div>
+      </div>
+
+      <div id="party-status-msg" class="party-status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Legacy Account Unique Username Prompt (standalone fallback; shell shows unified modal when embedded) -->
+  <div id="modal-username-prompt" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="username-prompt-title">
+    <div class="modal-card modal-username-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="username-prompt-title">👤 Choose Your Username</h2>
+          <p class="modal-sub">One unique username across toastyy.art, Fly Fishing, and Pete's Pretzels</p>
+        </div>
+        <button id="btn-close-username-prompt" class="btn btn-icon" type="button" aria-label="Later">✕</button>
+      </div>
+      <div class="username-prompt-body">
+        <label class="acct-label" for="legacy-username-input">Username (3–20 chars, letters, numbers, underscores)</label>
+        <input id="legacy-username-input" class="acct-input" type="text" maxlength="20" autocomplete="username" placeholder="e.g. RiverAngler" />
+        <div id="legacy-username-status" class="acct-username-status" aria-live="polite"></div>
+        <div class="ee-row" style="margin-top: 8px;">
+          <button id="btn-save-legacy-username" class="btn btn-accent" type="button">Save Username</button>
+          <button id="btn-skip-legacy-username" class="btn btn-ghost" type="button">Not Now</button>
+        </div>
+        <div id="legacy-username-feedback" class="acct-msg" aria-live="polite"></div>
       </div>
     </div>
   </div>

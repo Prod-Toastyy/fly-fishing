@@ -1342,19 +1342,31 @@ const SPECIES_SVG_RENDERERS = {
   }
 };
 
-function buildSpeciesFishSvg(species, { shiny = false, size = 64, silhouette = false } = {}) {
+function _fishModifierSparkles(pts, fill, stroke) {
+  return pts
+    .map(([x, y, r]) => {
+      const i = (r * 0.26).toFixed(2);
+      return `<path d="M${x} ${y - r} L${x + Number(i)} ${y - Number(i)} L${x + r} ${y} L${x + Number(i)} ${y + Number(i)} L${x} ${y + r} L${x - Number(i)} ${y + Number(i)} L${x - r} ${y} L${x - Number(i)} ${y - Number(i)} Z" fill="${fill}" stroke="${stroke}" stroke-width="0.55"/>`;
+    })
+    .join("");
+}
+
+function buildSpeciesFishSvg(species, { shiny = false, modifier = null, size = 64, silhouette = false } = {}) {
   const sp = species || (typeof FISH_SPECIES !== "undefined" && FISH_SPECIES[0]) || { id: "pier_bluegill" };
   const renderer = SPECIES_SVG_RENDERERS[sp.id];
   if (!renderer) return null;
 
   const isShiny = Boolean(shiny && !silhouette);
+  const mod = !silhouette && typeof modifier === "string" ? modifier : null;
   const uid = `fs${++_fishSvgUid}_`;
-  const rendered = renderer(uid, isShiny, Boolean(silhouette));
+  const rendered = renderer(uid, isShiny || mod === "golden", Boolean(silhouette));
   const { defs, body } = rendered;
 
-  const glowDef = isShiny
-    ? `<filter id="${uid}glow" x="-18%" y="-18%" width="136%" height="136%"><feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity="0.92"/></filter>`
-    : "";
+  let extraDefs = "";
+  let filterId = "";
+  let groupTransform = "";
+  let groupOpacity = "";
+  let modOverlay = "";
 
   const defaultSparkles =
     sp.id === "ocean_angler"
@@ -1362,14 +1374,65 @@ function buildSpeciesFishSvg(species, { shiny = false, size = 64, silhouette = f
       : sp.id === "coast_manta"
         ? [[16, 15, 4.0], [96, 20, 3.5], [88, 55, 3.1]]
         : [[14, 15, 4.0], [96, 14, 3.4], [58, 59, 3.0]];
+  const pts = rendered.sparkles || defaultSparkles;
 
-  const sparkleOverlay = isShiny
-    ? _fishSparkles(rendered.sparkles || defaultSparkles)
+  if (mod === "giant") {
+    filterId = `${uid}mg`;
+    extraDefs += `<filter id="${filterId}" x="-22%" y="-22%" width="144%" height="144%"><feDropShadow dx="0" dy="0" stdDeviation="2.8" flood-color="#ff9f43" flood-opacity="0.92"/></filter>`;
+    groupTransform = ` transform="translate(60 34) scale(1.13) translate(-60 -34)"`;
+    modOverlay = _fishModifierSparkles([[16, 12, 4.2], [103, 14, 3.5], [60, 60, 3.2]], "#fff4e6", "#ff9f43");
+  } else if (mod === "golden") {
+    filterId = `${uid}mg`;
+    extraDefs += `<filter id="${filterId}" x="-22%" y="-22%" width="144%" height="144%"><feColorMatrix type="matrix" values="1.15 0.14 0 0 0.04  0.08 1.04 0 0 0.02  0 0 0.62 0 0  0 0 0 1 0"/><feDropShadow dx="0" dy="0" stdDeviation="3.0" flood-color="#ffd166" flood-opacity="0.96"/></filter>`;
+    modOverlay = _fishModifierSparkles(pts, "#fffbeb", "#f59e0b");
+  } else if (mod === "ghost") {
+    filterId = `${uid}mg`;
+    extraDefs += `<filter id="${filterId}" x="-22%" y="-22%" width="144%" height="144%"><feColorMatrix type="matrix" values="0.55 0.18 0.35 0 0.14  0.15 0.78 0.32 0 0.18  0.22 0.25 0.95 0 0.24  0 0 0 0.84 0"/><feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="#a5f3fc" flood-opacity="0.92"/></filter>`;
+    groupOpacity = ` opacity="0.82"`;
+    modOverlay =
+      `<circle cx="16" cy="18" r="2.4" fill="#cffafe" opacity="0.72"/>` +
+      `<circle cx="101" cy="16" r="2.0" fill="#ddd6fe" opacity="0.75"/>` +
+      `<circle cx="94" cy="54" r="1.7" fill="#a5f3fc" opacity="0.68"/>`;
+  } else if (mod === "rainbow") {
+    filterId = `${uid}mg`;
+    extraDefs +=
+      `<linearGradient id="${uid}rb" x1="0%" y1="0%" x2="100%" y2="100%">` +
+        `<stop offset="0%" stop-color="#ff595e" stop-opacity="0.46"/>` +
+        `<stop offset="22%" stop-color="#ffca3a" stop-opacity="0.42"/>` +
+        `<stop offset="48%" stop-color="#8ac926" stop-opacity="0.40"/>` +
+        `<stop offset="72%" stop-color="#1982c4" stop-opacity="0.44"/>` +
+        `<stop offset="100%" stop-color="#c77dff" stop-opacity="0.48"/>` +
+      `</linearGradient>` +
+      `<filter id="${filterId}" x="-24%" y="-24%" width="148%" height="148%"><feColorMatrix type="saturate" values="1.45"/><feDropShadow dx="0" dy="0" stdDeviation="3.0" flood-color="#f472b6" flood-opacity="0.92"/></filter>`;
+    modOverlay =
+      `<ellipse cx="60" cy="34" rx="44" ry="22" fill="url(#${uid}rb)" style="mix-blend-mode:screen"/>` +
+      _fishModifierSparkles([[14, 14, 4.3], [98, 13, 3.8], [56, 60, 3.4], [106, 48, 2.8]], "#ffffff", "#f472b6");
+  } else if (mod === "prismatic") {
+    filterId = `${uid}mg`;
+    extraDefs +=
+      `<linearGradient id="${uid}pr" x1="0%" y1="0%" x2="100%" y2="100%">` +
+        `<stop offset="0%" stop-color="#67e8f9" stop-opacity="0.58"/>` +
+        `<stop offset="33%" stop-color="#f0abfc" stop-opacity="0.52"/>` +
+        `<stop offset="66%" stop-color="#fde047" stop-opacity="0.52"/>` +
+        `<stop offset="100%" stop-color="#a5b4fc" stop-opacity="0.58"/>` +
+      `</linearGradient>` +
+      `<filter id="${filterId}" x="-26%" y="-26%" width="152%" height="152%"><feColorMatrix type="saturate" values="1.65"/><feDropShadow dx="0" dy="0" stdDeviation="3.4" flood-color="#c4b5fd" flood-opacity="0.98"/></filter>`;
+    modOverlay =
+      `<polygon points="60,4 106,34 60,64 14,34" fill="url(#${uid}pr)" opacity="0.34"/>` +
+      `<polygon points="60,8 99,34 60,60 21,34" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.9"/>` +
+      _fishModifierSparkles([[13, 14, 4.8], [104, 14, 4.2], [60, 7, 3.5], [18, 56, 3.4], [99, 55, 3.8]], "#ffffff", "#a78bfa");
+  } else if (isShiny) {
+    filterId = `${uid}glow`;
+    extraDefs += `<filter id="${filterId}" x="-18%" y="-18%" width="136%" height="136%"><feDropShadow dx="0" dy="0" stdDeviation="2.6" flood-color="#ffd166" flood-opacity="0.92"/></filter>`;
+  }
+
+  const sparkleOverlay = isShiny && mod !== "golden"
+    ? _fishSparkles(pts)
     : "";
 
-  const filterAttr = isShiny ? ` filter="url(#${uid}glow)"` : "";
+  const filterAttr = filterId ? ` filter="url(#${filterId})"` : "";
   const w = Math.round(size);
   const h = Math.round((size * 68) / 120);
 
-  return `<svg viewBox="0 0 120 68" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${defs}${glowDef}</defs><g${filterAttr}>${body}</g>${sparkleOverlay}</svg>`;
+  return `<svg viewBox="0 0 120 68" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${defs}${extraDefs}</defs><g${filterAttr}${groupTransform}${groupOpacity}>${body}</g>${sparkleOverlay}${modOverlay}</svg>`;
 }

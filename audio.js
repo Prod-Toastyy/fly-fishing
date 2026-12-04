@@ -22,7 +22,7 @@ class SoundManager {
     this.audioCtx = null;
     this.noiseBuf = null;
 
-    this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade", "achievement"];
+    this.sfxSlots = ["swoosh", "plop", "charge", "cast", "splash", "perfect", "bite", "catch", "sell", "upgrade", "achievement", "modifier", "prismatic"];
     this.aliases = {
       swoosh: ["swoosh", "cast"],
       plop: ["plop", "splash"]
@@ -228,6 +228,37 @@ class SoundManager {
     }
   }
 
+  synthModifierFanfare(vol, isPrismatic = false) {
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    const notes = isPrismatic
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0]
+      : [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    const step = isPrismatic ? 0.068 : 0.075;
+    for (let i = 0; i < notes.length; i++) {
+      const t = now + i * step;
+      const osc = ctx.createOscillator();
+      const harm = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      harm.type = "sine";
+      osc.frequency.setValueAtTime(notes[i], t);
+      harm.frequency.setValueAtTime(notes[i] * 2, t);
+      const isLast = i === notes.length - 1;
+      const dur = isLast ? (isPrismatic ? 0.65 : 0.45) : 0.22;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime((isLast ? 0.16 : 0.12) * vol, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      harm.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      harm.start(t);
+      osc.stop(t + dur + 0.03);
+      harm.stop(t + dur + 0.03);
+    }
+  }
+
   synthSlot(slot, vol, power = 0.5) {
     this.ensureAudioCtx();
     if (!this.audioCtx) return;
@@ -235,6 +266,7 @@ class SoundManager {
     if (slot === "swoosh" || slot === "cast") { this.synthSwoosh(vol, power); return; }
     if (slot === "plop" || slot === "splash") { this.synthPlop(vol, power); return; }
     if (slot === "charge") { this.synthCharge(vol); return; }
+    if (slot === "modifier" || slot === "prismatic") { this.synthModifierFanfare(vol, slot === "prismatic"); return; }
 
     const ctx = this.audioCtx;
     const now = ctx.currentTime;

@@ -44,6 +44,7 @@ class FlyFishingGame {
     this.company = new CompanyUI(this);
     this.company.init();
     if (window.FishingAchievements) window.FishingAchievements.init(this);
+    if (window.FishingMultiplayer) window.FishingMultiplayer.init(this);
     this.company.seedKnownTrophies();
     this.company.renderThemeDropdown();
     this.renderAll();
@@ -92,17 +93,19 @@ class FlyFishingGame {
     sound.playZoneMusic(zoneId, opts);
   }
 
-  showToast(msg) {
+  showToast(msg, extraClass = "") {
     const container = document.getElementById("toast-container");
+    if (!container) return;
     const el = document.createElement("div");
-    el.className = "toast";
+    el.className = "toast" + (extraClass ? ` ${extraClass}` : "");
     el.textContent = msg;
     container.appendChild(el);
+    const dur = extraClass && extraClass.includes("toast-modifier") ? 4800 : 3200;
     setTimeout(() => {
       el.style.opacity = "0";
       el.style.transition = "opacity 0.25s ease";
       setTimeout(() => el.remove(), 260);
-    }, 3200);
+    }, dur);
   }
 
   setStatusBanner(text) {
@@ -126,32 +129,58 @@ class FlyFishingGame {
     if (!card) return;
     const species = getFishById(rec.id);
     const rar = RARITY_CONFIG[rec.rarity] || RARITY_CONFIG.common;
+    const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(rec.modifier) : null;
     card.innerHTML = "";
-    card.style.setProperty("--rarity", rar.color);
-    card.classList.toggle("is-shiny", Boolean(rec.isShiny));
+    card.style.setProperty("--rarity", modInfo ? modInfo.color : rar.color);
+    card.className =
+      "catch-card" +
+      (rec.isShiny ? " is-shiny" : "") +
+      (modInfo ? ` is-modified mod-${modInfo.id}` : "");
 
-    const art = createFishArtElement(species, { shiny: rec.isShiny, size: 112 });
+    const art = createFishArtElement(species, { shiny: rec.isShiny, modifier: rec.modifier || null, size: 112 });
     const info = document.createElement("div");
     info.className = "catch-info";
     const rarityEl = document.createElement("div");
     rarityEl.className = "catch-rarity";
     rarityEl.textContent = rar.label + (rec.isShiny ? " • ✨ Shiny" : "");
+    info.appendChild(rarityEl);
+
+    if (modInfo) {
+      const modBadge = document.createElement("div");
+      modBadge.className = `catch-mod-badge mod-${modInfo.id}`;
+      modBadge.textContent = modInfo.badgeText;
+      info.appendChild(modBadge);
+    }
+
     const nameEl = document.createElement("div");
     nameEl.className = "catch-name";
-    nameEl.textContent = rec.name;
+    nameEl.textContent = modInfo ? `${modInfo.label} ${rec.name}` : rec.name;
     const metaEl = document.createElement("div");
     metaEl.className = "catch-meta";
     const displayVal = Math.round(rec.value * getSellMultiplier() * 100) / 100;
     const xpHtml = rec.xp ? ` &bull; <span class="xp-gain-tag">+${rec.xp.toLocaleString()} XP</span>` : "";
     metaEl.innerHTML = `${rec.lengthIn.toFixed(1)}" &bull; <b>+$${displayVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>${xpHtml}`;
-    info.append(rarityEl, nameEl, metaEl);
+    info.append(nameEl, metaEl);
     card.append(art, info);
+
+    if (modInfo && (!window.ToastyyFX || ToastyyFX.getFx() !== "off")) {
+      const burst = document.createElement("div");
+      burst.className = "catch-sparkle-burst";
+      burst.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < 6; i++) {
+        const sp = document.createElement("span");
+        sp.className = "catch-sparkle";
+        sp.style.setProperty("--i", String(i));
+        burst.appendChild(sp);
+      }
+      card.appendChild(burst);
+    }
 
     card.classList.remove("hidden", "pop");
     void card.offsetWidth;
     card.classList.add("pop");
     clearTimeout(this._catchCardTimer);
-    this._catchCardTimer = setTimeout(() => card.classList.add("hidden"), 2800);
+    this._catchCardTimer = setTimeout(() => card.classList.add("hidden"), modInfo ? 4600 : 2800);
   }
 
   shakeScene(kind) {
@@ -169,7 +198,7 @@ class FlyFishingGame {
     const items = GameState.cooler;
     const sellMult = getSellMultiplier();
     const last = items[items.length - 1];
-    const key = `${items.length}|${sellMult}|${last ? last.id + last.value : ""}`;
+    const key = `${items.length}|${sellMult}|${last ? `${last.id}:${last.value}:${last.modifier || ""}:${last.isShiny ? 1 : 0}` : ""}`;
     if (key === this._coolerKey) return;
     this._coolerKey = key;
 
@@ -208,11 +237,17 @@ class FlyFishingGame {
     }
     for (const it of shown) {
       const rar = RARITY_CONFIG[it.rarity] || RARITY_CONFIG.common;
+      const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(it.modifier) : null;
       const chip = document.createElement("div");
-      chip.className = "cooler-chip" + (it.isShiny ? " is-shiny" : "");
-      chip.style.borderColor = rar.color;
-      chip.title = `${it.name} — ${it.lengthIn}" — $${(it.value * sellMult).toFixed(2)}`;
-      chip.appendChild(createFishArtElement(getFishById(it.id), { shiny: it.isShiny, size: 26, useImg: true }));
+      chip.className =
+        "cooler-chip" +
+        (it.isShiny ? " is-shiny" : "") +
+        (modInfo ? ` is-modified mod-${modInfo.id}` : "");
+      chip.style.borderColor = modInfo ? modInfo.color : rar.color;
+      const prefix = [it.isShiny ? "✨ Shiny" : "", modInfo ? modInfo.label : ""].filter(Boolean).join(" ");
+      const fullLabel = prefix ? `${prefix} ${it.name}` : it.name;
+      chip.title = `${fullLabel} — ${it.lengthIn}" — $${(it.value * sellMult).toFixed(2)}`;
+      chip.appendChild(createFishArtElement(getFishById(it.id), { shiny: it.isShiny, modifier: it.modifier || null, size: 26, useImg: true }));
       el.appendChild(chip);
     }
   }
@@ -402,6 +437,7 @@ class FlyFishingGame {
       `New Pearl bonus: +${nextPearls * 20}% XP & +${nextPearls * 10}% Cash!`
     )) return;
     const keepPearls = nextPearls;
+    const keepPearlLuck = Math.max(0, Math.floor(Number(GameState.pearlLuckLevel) || 0));
     const keepBook = GameState.book;
     const keepOptions = GameState.options;
     const keepAllTime = GameState.totalCaughtAllTime;
@@ -418,6 +454,7 @@ class FlyFishingGame {
 
     GameState = createDefaultState();
     GameState.pearls = keepPearls;
+    GameState.pearlLuckLevel = keepPearlLuck;
     GameState.highestLevelAllTime = keepHighestLevel;
     GameState.book = keepBook;
     GameState.options = keepOptions;
@@ -432,6 +469,7 @@ class FlyFishingGame {
     this.resetFishingPhase();
     saveGameToLocal(true, true);
     if (window.FishingLeaderboard) window.FishingLeaderboard.push(true);
+    window.FishingMultiplayer?.syncLocalState();
     this.company.closeMenu();
     document.getElementById("modal-options")?.classList.add("hidden");
     this.applyZoneTheme(GameState.currentZone);
@@ -509,11 +547,13 @@ class FlyFishingGame {
       ? GameState.activeBaitBonus.rareMult
       : 1.0;
     const luckMult = baitRare * getLevelLuckMultiplier();
+    const modLuck = typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0;
     this.hookedCatch = rollFishCatch(
       GameState.currentZone,
       this.activeCastBand.valueMult,
       luckMult,
-      luckMult
+      luckMult,
+      modLuck
     );
     if (!this.hookedCatch) {
       this.phase = FISHING_PHASE.IDLE;
@@ -558,6 +598,7 @@ class FlyFishingGame {
     }
     this.renderShop();
     this.renderResearch();
+    window.FishingMultiplayer?.syncLocalState();
   }
 
   reelInHookedFish() {
@@ -594,6 +635,7 @@ class FlyFishingGame {
       xp: xpGained,
       lengthIn: finalLen,
       isShiny: this.hookedCatch.isShiny,
+      modifier: this.hookedCatch.modifier || null,
       rarity: this.hookedCatch.species.rarity
     };
 
@@ -615,16 +657,35 @@ class FlyFishingGame {
     const wasNewSpecies = !(GameState.book[this.hookedCatch.species.id] && GameState.book[this.hookedCatch.species.id].caughtCount > 0);
     recordFishInBook({ ...this.hookedCatch, lengthIn: finalLen });
     window.FishingAchievements?.check(false);
-    if (wasNewSpecies || catchRecord.isShiny) {
+    if (wasNewSpecies || catchRecord.isShiny || catchRecord.modifier) {
       this.company?.checkNewTrophyThemes();
     }
 
-    sound.playSfx("catch");
+    const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(catchRecord.modifier) : null;
+    if (modInfo) {
+      sound.playSfx(modInfo.id === "prismatic" ? "prismatic" : "modifier");
+      const shinyTag = catchRecord.isShiny ? "✨ SHINY " : "";
+      this.showToast(
+        `${modInfo.icon} RARE ${modInfo.label.toUpperCase()}! ${shinyTag}${catchRecord.name} (${modInfo.valueMult}× value · $${soldVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+        `toast-modifier mod-${modInfo.id}`
+      );
+    } else {
+      sound.playSfx("catch");
+    }
+
+    window.FishingMultiplayer?.broadcastCatch(catchRecord, soldVal);
+
     this.handleXpResult(xpRes);
-    this.waterScene.kickRod(0.7);
+    this.waterScene.kickRod(modInfo ? 1.05 : 0.7);
     const caughtSpecies = this.hookedCatch.species;
     const rarityColor = (RARITY_CONFIG[caughtSpecies.rarity] || RARITY_CONFIG.common).color;
-    this.waterScene.launchFish(caughtSpecies, catchRecord.isShiny, rarityColor, () => this.showCatchCard(catchRecord));
+    this.waterScene.launchFish(
+      caughtSpecies,
+      catchRecord.isShiny,
+      rarityColor,
+      () => this.showCatchCard(catchRecord),
+      catchRecord.modifier
+    );
 
     this.hookedCatch = null;
     this.phase = FISHING_PHASE.IDLE;
@@ -696,6 +757,7 @@ class FlyFishingGame {
       if (item.category === "boats") {
         const unlockedNow = syncUnlockedZonesFromProgress();
         this.company?.renderThemeDropdown();
+        window.FishingMultiplayer?.syncLocalState();
         if (unlockedNow.length) {
           this.showToast(`Bought ${item.name}! ${unlockedNow.map((z) => z.name).join(", ")} & themes unlocked!`);
         } else {
@@ -708,6 +770,22 @@ class FlyFishingGame {
 
     sound.playSfx("upgrade");
     window.FishingAchievements?.check(false);
+    this.renderAll();
+  }
+
+  buyPearlLuck() {
+    const cost = typeof getNextPearlLuckCost === "function" ? getNextPearlLuckCost() : null;
+    if (cost == null) return;
+    if ((Number(GameState.pearls) || 0) < cost) {
+      this.showToast(`Need ${cost} Mastery Pearl${cost > 1 ? "s" : ""} for this blessing.`);
+      return;
+    }
+    GameState.pearls -= cost;
+    GameState.pearlLuckLevel = Math.min(PEARL_LUCK_CONFIG.maxLevel, (Number(GameState.pearlLuckLevel) || 0) + 1);
+    sound.playSfx("upgrade");
+    const nextLuck = getModifierLuckMultiplier();
+    this.showToast(`🍀 Pearl Luck Blessing Rank ${GameState.pearlLuckLevel}! Modifier Luck is now ${nextLuck.toFixed(2)}× (Permanent)`);
+    saveGameToLocal(true);
     this.renderAll();
   }
 
@@ -770,6 +848,7 @@ class FlyFishingGame {
           GameState.currentZone = zone.id;
           this.resetFishingPhase();
           this.applyZoneTheme(zone.id, { isTravel: true });
+          window.FishingMultiplayer?.syncLocalState();
           this.renderAll();
           document.getElementById("modal-travel").classList.add("hidden");
           this.showToast(`Arrived at ${zone.name}!`);
@@ -819,6 +898,7 @@ class FlyFishingGame {
     GameState.angler = sanitizeAngler(next);
     if (this.waterScene) this.waterScene.forceRedraw = true;
     saveGameToLocal(true);
+    window.FishingMultiplayer?.syncLocalState();
     this.renderAnglerCustomizer();
   }
 
@@ -836,6 +916,7 @@ class FlyFishingGame {
     });
     if (this.waterScene) this.waterScene.forceRedraw = true;
     saveGameToLocal(true);
+    window.FishingMultiplayer?.syncLocalState();
     this.renderAnglerCustomizer();
   }
 
@@ -1038,9 +1119,13 @@ class FlyFishingGame {
     if (lvBox) {
       const valPct = Math.round((getLevelValueMultiplier() - 1) * 100);
       const luckPct = Math.round((getLevelLuckMultiplier() - 1) * 100);
+      const modLuck = typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0;
+      const partyBoost = window.FishingMultiplayer && window.FishingMultiplayer.isInRoom()
+        ? ` • Party +${window.FishingMultiplayer.getXpBoostPct()}% XP`
+        : "";
       lvBox.title = lv >= MAX_ANGLER_LEVEL
-        ? `Max Angler Level • +${valPct}% Catch Value • +${luckPct}% Rare/Shiny Luck`
-        : `XP: ${curXp.toLocaleString()} / ${needXp.toLocaleString()} (${xpPct}%) • +${valPct}% Catch Value • +${luckPct}% Luck`;
+        ? `Max Angler Level • +${valPct}% Catch Value • +${luckPct}% Shiny Luck • ${modLuck.toFixed(2)}× Modifier Luck${partyBoost}`
+        : `XP: ${curXp.toLocaleString()} / ${needXp.toLocaleString()} (${xpPct}%) • +${valPct}% Value • ${modLuck.toFixed(2)}× Mod Luck${partyBoost}`;
     }
     document.getElementById("hud-cooler").textContent = `${GameState.cooler.length} / ${cap}`;
     document.getElementById("hud-bait").textContent = `${GameState.bait}`;
@@ -1101,16 +1186,43 @@ class FlyFishingGame {
     const affordableUpgrades = SHOP_CATALOG.filter(
       (it) => it.category !== "baits" && isShopItemUnlocked(it) && isShopItemLevelMet(it) && !isShopItemOwned(it) && GameState.cash >= it.cost
     ).length;
+    const pearlLuckCost = typeof getNextPearlLuckCost === "function" ? getNextPearlLuckCost() : null;
+    const canBuyPearlLuck = pearlLuckCost != null && (Number(GameState.pearls) || 0) >= pearlLuckCost;
+    const totalAffordable = affordableUpgrades + (canBuyPearlLuck ? 1 : 0);
     const shopBadge = document.getElementById("shop-summary-badge");
     if (shopBadge) {
-      if (affordableUpgrades > 0) {
-        shopBadge.textContent = `${affordableUpgrades} Available`;
+      if (totalAffordable > 0) {
+        shopBadge.textContent = `${totalAffordable} Available`;
         shopBadge.classList.remove("hidden");
         shopBadge.classList.add("is-ready");
       } else {
         shopBadge.classList.add("hidden");
         shopBadge.classList.remove("is-ready");
       }
+    }
+
+    if (this.shopTab === "luck") {
+      const modLuck = typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0;
+      const anyOdds = typeof BASE_ANY_MODIFIER_PROB === "number"
+        ? Math.max(1, Math.round(1 / (BASE_ANY_MODIFIER_PROB * modLuck)))
+        : 407;
+      const overview = document.createElement("div");
+      overview.className = "luck-overview-card";
+      const modOrder = typeof FISH_MODIFIER_ORDER !== "undefined"
+        ? FISH_MODIFIER_ORDER
+        : ["giant", "golden", "ghost", "rainbow", "prismatic"];
+      const chipsHtml = modOrder.map((id) => {
+        const m = FISH_MODIFIERS[id];
+        if (!m) return "";
+        const effOdds = Math.max(1, Math.round(m.baseOdds / modLuck));
+        return `<span class="luck-odds-chip mod-${id}" title="${m.label} (${m.valueMult}× value)">${m.icon} ${m.label} <b>${m.valueMult}×</b> <small>1/${effOdds.toLocaleString()}</small></span>`;
+      }).join("");
+      overview.innerHTML =
+        `<div class="luck-overview-head">` +
+          `<div><strong>🍀 Rare Modifier Luck: <span class="luck-mult-val">${modLuck.toFixed(2)}×</span></strong> <span class="luck-overview-sub">(~1 in ${anyOdds.toLocaleString()} per active catch • rolls independently from Shiny!)</span></div>` +
+        `</div>` +
+        `<div class="luck-odds-strip">${chipsHtml}</div>`;
+      grid.appendChild(overview);
     }
 
     const items = SHOP_CATALOG.filter((it) => it.category === this.shopTab && isShopItemUnlocked(it));
@@ -1139,6 +1251,7 @@ class FlyFishingGame {
       else if (item.category === "boats") statText = `Boat Tier ${item.boatTier}`;
       else if (item.category === "docks") statText = item.coolerBonus ? `+${item.coolerBonus} Cooler${item.sellMult > 1 ? ` • +${Math.round((item.sellMult - 1) * 100)}% Sell` : ""}` : "Dock Upgrade";
       else if (item.category === "nets") statText = `${item.passiveRate} fish/sec`;
+      else if (item.category === "luck") statText = `+${(item.modifierLuckBonus || 0).toFixed(2)}× Mod Luck`;
       const reqStr = item.reqLevel > 1 ? `Lv. ${item.reqLevel}` : "";
       const rightMeta = owned ? "Ready" : (reqStr ? `${reqStr} • ${costStr}` : `Cost: ${costStr}`);
       meta.innerHTML = `<span>${statText}</span><span>${rightMeta}</span>`;
@@ -1168,6 +1281,43 @@ class FlyFishingGame {
       card.appendChild(top);
       card.appendChild(meta);
       card.appendChild(actions);
+      grid.appendChild(card);
+    }
+
+    if (this.shopTab === "luck" && typeof PEARL_LUCK_CONFIG === "object") {
+      const curLv = Math.max(0, Math.floor(Number(GameState.pearlLuckLevel) || 0));
+      const maxLv = PEARL_LUCK_CONFIG.maxLevel;
+      const isMax = curLv >= maxLv;
+      const nextCost = getNextPearlLuckCost();
+      const canBuy = !isMax && (Number(GameState.pearls) || 0) >= nextCost;
+
+      const card = document.createElement("div");
+      card.className = "module-card pearl-luck-card";
+
+      const top = document.createElement("div");
+      top.className = "module-top";
+      top.innerHTML =
+        `<div><h3 class="module-name">🫧 Tidecaller's Pearl Blessing</h3>` +
+        `<p class="module-desc">Permanent rare modifier luck (+${PEARL_LUCK_CONFIG.bonusPerLevel.toFixed(2)}× per rank). Kept forever across Prestige!</p></div>` +
+        `<span class="tier-badge">${isMax ? `MAX (${curLv}/${maxLv})` : `Rank ${curLv}/${maxLv}`}</span>`;
+
+      const meta = document.createElement("div");
+      meta.className = "module-meta";
+      meta.innerHTML =
+        `<span>Permanent: +${(curLv * PEARL_LUCK_CONFIG.bonusPerLevel).toFixed(2)}× / +${(maxLv * PEARL_LUCK_CONFIG.bonusPerLevel).toFixed(2)}×</span>` +
+        `<span>${isMax ? "Maxed" : `Cost: ${nextCost} Pearl${nextCost > 1 ? "s" : ""}`}</span>`;
+
+      const actions = document.createElement("div");
+      actions.className = "module-actions";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-accent btn-buy";
+      btn.textContent = isMax ? "Max Rank Reached" : `Upgrade (${nextCost} Pearl${nextCost > 1 ? "s" : ""})`;
+      btn.disabled = !canBuy;
+      btn.addEventListener("click", () => this.buyPearlLuck());
+      actions.appendChild(btn);
+
+      card.append(top, meta, actions);
       grid.appendChild(card);
     }
   }
@@ -1296,7 +1446,8 @@ class FlyFishingGame {
           continue;
         }
         const luckMult = baitRare * getLevelLuckMultiplier();
-        const roll = rollFishCatch(GameState.currentZone, 1.0, luckMult, luckMult);
+        const modLuck = (typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0) * 0.5;
+        const roll = rollFishCatch(GameState.currentZone, 1.0, luckMult, luckMult, modLuck, { consumeForced: false });
         if (!roll) continue;
         const pearlMult = getPearlCashMultiplier();
         const levelMult = getLevelValueMultiplier();
@@ -1314,6 +1465,7 @@ class FlyFishingGame {
           value: val,
           lengthIn: roll.lengthIn,
           isShiny: roll.isShiny,
+          modifier: roll.modifier || null,
           rarity: roll.species.rarity
         };
 
@@ -1322,6 +1474,16 @@ class FlyFishingGame {
         } else if (GameState.options.autoSellWhenFull) {
           GameState.cash = Math.round((GameState.cash + soldVal) * 100) / 100;
           GameState.lifetimeEarnings = Math.round(((GameState.lifetimeEarnings || 0) + soldVal) * 100) / 100;
+        }
+
+        const modInfo = typeof getFishModifierInfo === "function" ? getFishModifierInfo(item.modifier) : null;
+        if (modInfo) {
+          sound.playSfx(modInfo.id === "prismatic" ? "prismatic" : "modifier");
+          this.showToast(
+            `${modInfo.icon} Net hauled a ${modInfo.label} ${item.name} (${modInfo.valueMult}× · $${soldVal.toFixed(2)})!`,
+            `toast-modifier mod-${modInfo.id}`
+          );
+          window.FishingMultiplayer?.broadcastCatch(item, soldVal);
         }
 
         GameState.totalCaughtRun += 1;
@@ -1389,6 +1551,56 @@ class FlyFishingGame {
 window.addEventListener("DOMContentLoaded", () => {
   window.flyFishingApp = new FlyFishingGame();
 });
+
+// Developer & QA verification helpers (never impacts normal gameplay unless invoked manually)
+window.FishingDebug = {
+  forceModifier(key) {
+    const res = typeof setForcedNextModifier === "function" ? setForcedNextModifier(key) : null;
+    if (res) {
+      console.info(`[FishingDebug] Next active catch will roll modifier: ${res}`);
+    } else if (!key) {
+      console.info("[FishingDebug] Cleared forced modifier.");
+    } else {
+      console.warn(`[FishingDebug] Unknown modifier "${key}". Valid keys: ${FISH_MODIFIER_ORDER.join(", ")}`);
+    }
+    return res;
+  },
+
+  triggerCatch(modKey = "rainbow", { shiny = false, zone = null } = {}) {
+    const app = window.flyFishingApp;
+    if (!app) return null;
+    const z = zone || GameState.currentZone || "pier";
+    const roll = rollFishCatch(z, 1.35, 1.5, 1.0, 1.0, {
+      forceModifier: modKey || null,
+      forceShiny: Boolean(shiny),
+      consumeForced: false
+    });
+    if (!roll) return null;
+    app.hookedCatch = roll;
+    app.activeCastBand = CAST_BANDS[0];
+    app.reelInHookedFish();
+    return roll;
+  },
+
+  getModifierOdds() {
+    const mult = typeof getModifierLuckMultiplier === "function" ? getModifierLuckMultiplier() : 1.0;
+    const out = { luckMultiplier: mult, combined: `1 in ${Math.round(1 / (BASE_ANY_MODIFIER_PROB * mult))}` };
+    for (const id of FISH_MODIFIER_ORDER) {
+      out[id] = `1 in ${Math.round(FISH_MODIFIERS[id].baseOdds / mult)}`;
+    }
+    return out;
+  },
+
+  mockParty(count = 3) {
+    if (!window.FishingMultiplayer) return null;
+    return window.FishingMultiplayer.mockParty(count);
+  },
+
+  clearMockParty() {
+    if (!window.FishingMultiplayer) return false;
+    return window.FishingMultiplayer.clearMockParty();
+  }
+};
 
 // Save locally and flush to cloud when the tab is hidden/closed so offline progress and the cooler never lose a catch.
 document.addEventListener("visibilitychange", () => {

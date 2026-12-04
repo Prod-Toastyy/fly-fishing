@@ -252,6 +252,12 @@
       border: 1px solid var(--border-strong, rgba(186, 224, 255, 0.3));
       cursor: crosshair;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      overflow: hidden;
+      contain: layout paint;
     }
 
     #toastyy-bar-deck .tmd-xy-puck {
@@ -267,6 +273,9 @@
       border: 1.5px solid var(--text-main, #ffffff);
       box-shadow: 0 0 6px var(--accent, #4ecdc4);
       pointer-events: none;
+      will-change: transform;
+      transform: translate3d(0px, 0px, 0);
+      backface-visibility: hidden;
     }
 
     #toastyy-bar-deck .tmd-xy-readout {
@@ -275,6 +284,10 @@
       gap: 8px;
       font-size: 10px;
       color: var(--text-muted, #9eb6cc);
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+      -webkit-user-select: none;
+      contain: layout style;
     }
 
     #toastyy-bar-deck .tmd-knob-grid {
@@ -300,6 +313,10 @@
       border: 1.5px solid var(--border-strong, rgba(186, 224, 255, 0.35));
       cursor: ns-resize;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     #toastyy-bar-deck .tmd-knob-dial.is-dragging,
@@ -828,13 +845,14 @@
     let xyNormX = 0;
     let xyNormY = 0;
     let draggingXY = false;
+    let suppressDocClickUntil = 0;
     let barVisible = true;
     let customPulseTarget = null;
     const listeners = new Set();
 
-    function emitState(event = "update") {
+    function emitState(event = "update", detail = null) {
       for (const fn of listeners) {
-        try { fn(event); } catch (_) {}
+        try { fn(event, detail); } catch (_) {}
       }
     }
 
@@ -919,10 +937,14 @@
       registerProcessor("toastyy-bitcrusher", ToastyyBitcrusher);
     `;
 
-    const isMobileDeck = () => Boolean(
-      (window.ToastyyFX && typeof window.ToastyyFX.isMobile === "function" && window.ToastyyFX.isMobile()) ||
-      window.innerWidth <= 768
-    );
+    function computeIsMobileDeck() {
+      return Boolean(
+        (window.ToastyyFX && typeof window.ToastyyFX.isMobile === "function" && window.ToastyyFX.isMobile()) ||
+        window.innerWidth <= 768
+      );
+    }
+    let cachedIsMobileDeck = computeIsMobileDeck();
+    const isMobileDeck = () => cachedIsMobileDeck;
 
     function makeBitcrushCurve(amt) {
       if (amt <= 0.001) return null;
@@ -966,6 +988,7 @@
       convolverNode: null,
       reverbConnected: false,
       fxParams: { hpf: 0, lpf: 1, reverb: 0, bass: 0, bitcrush: 0 },
+      lastAppliedFx: { hpfFreq: -1, lpfFreq: -1, bassDb: -1, revMix: -1, crushAmt: -1 },
 
       createReverbBuffer(actx) {
         const sr = actx.sampleRate;
@@ -1038,7 +1061,7 @@
               const node = new AudioWorkletNode(this.actx, "toastyy-bitcrusher");
               this.crushWorklet = node;
               this.crushWorkletReady = true;
-              this.applyFxToNodes();
+              this.applyFxToNodes(true);
             } catch (_) {}
           }).catch(() => {
             try { URL.revokeObjectURL(blobUrl); } catch (_) {}
@@ -1050,46 +1073,62 @@
         }
       },
 
-      applyFxToNodes() {
+      applyFxToNodes(force = false) {
         if (!this.actx || !this.hpfNode || !this.lpfNode || !this.bassNode || !this.dryGain || !this.wetGain) return;
         const now = this.actx.currentTime;
+        const prev = this.lastAppliedFx;
         const hpfFreq = 20 * Math.pow(2500 / 20, this.fxParams.hpf);
         const lpfFreq = 200 * Math.pow(20000 / 200, this.fxParams.lpf);
         const bassDb = this.fxParams.bass * 14;
         const revMix = this.fxParams.reverb * 0.75;
         const crushAmt = this.fxParams.bitcrush || 0;
 
-        this.hpfNode.frequency.setTargetAtTime(hpfFreq, now, 0.015);
-        this.lpfNode.frequency.setTargetAtTime(lpfFreq, now, 0.015);
-        this.bassNode.gain.setTargetAtTime(bassDb, now, 0.015);
-
-        if (revMix > 0.004) {
-          this.setReverbConnected(true);
-          this.wetGain.gain.setTargetAtTime(revMix, now, 0.02);
-          this.dryGain.gain.setTargetAtTime(1 - revMix * 0.15, now, 0.02);
-        } else {
-          this.wetGain.gain.setTargetAtTime(0, now, 0.015);
-          this.dryGain.gain.setTargetAtTime(1, now, 0.015);
-          this.setReverbConnected(false);
+        if (force || Math.abs(hpfFreq - prev.hpfFreq) > 0.15) {
+          prev.hpfFreq = hpfFreq;
+          this.hpfNode.frequency.setTargetAtTime(hpfFreq, now, 0.015);
+        }
+        if (force || Math.abs(lpfFreq - prev.lpfFreq) > 0.5) {
+          prev.lpfFreq = lpfFreq;
+          this.lpfNode.frequency.setTargetAtTime(lpfFreq, now, 0.015);
+        }
+        if (force || Math.abs(bassDb - prev.bassDb) > 0.02) {
+          prev.bassDb = bassDb;
+          this.bassNode.gain.setTargetAtTime(bassDb, now, 0.015);
         }
 
-        if (crushAmt <= 0.005) {
-          this.setCrushRoute("bypass");
-          this.lastShaperPct = 0;
-        } else {
-          if (!this.crushWorkletReady && !this.crushWorkletLoading) {
-            this.initBitcrushWorklet();
+        if (force || Math.abs(revMix - prev.revMix) > 0.001) {
+          prev.revMix = revMix;
+          if (revMix > 0.004) {
+            this.setReverbConnected(true);
+            this.wetGain.gain.setTargetAtTime(revMix, now, 0.015);
+            this.dryGain.gain.setTargetAtTime(1 - revMix * 0.15, now, 0.015);
+          } else {
+            this.wetGain.gain.setTargetAtTime(0, now, 0.015);
+            this.dryGain.gain.setTargetAtTime(1, now, 0.015);
+            this.setReverbConnected(false);
           }
-          if (this.crushWorkletReady && this.crushWorklet) {
-            this.setCrushRoute("worklet");
-            const p = this.crushWorklet.parameters && this.crushWorklet.parameters.get("amount");
-            if (p) p.setTargetAtTime(crushAmt, now, 0.015);
-          } else if (this.crushShaper) {
-            this.setCrushRoute("shaper");
-            const pct = Math.round(crushAmt * 100);
-            if (pct !== this.lastShaperPct) {
-              this.lastShaperPct = pct;
-              this.crushShaper.curve = makeBitcrushCurve(crushAmt);
+        }
+
+        if (force || Math.abs(crushAmt - prev.crushAmt) > 0.001) {
+          prev.crushAmt = crushAmt;
+          if (crushAmt <= 0.005) {
+            this.setCrushRoute("bypass");
+            this.lastShaperPct = 0;
+          } else {
+            if (!this.crushWorkletReady && !this.crushWorkletLoading) {
+              this.initBitcrushWorklet();
+            }
+            if (this.crushWorkletReady && this.crushWorklet) {
+              this.setCrushRoute("worklet");
+              const p = this.crushWorklet.parameters && this.crushWorklet.parameters.get("amount");
+              if (p) p.setTargetAtTime(crushAmt, now, 0.015);
+            } else if (this.crushShaper) {
+              this.setCrushRoute("shaper");
+              const pct = Math.round(crushAmt * 100);
+              if (pct !== this.lastShaperPct) {
+                this.lastShaperPct = pct;
+                this.crushShaper.curve = makeBitcrushCurve(crushAmt);
+              }
             }
           }
         }
@@ -1166,7 +1205,7 @@
             this.analyser.connect(this.masterGain);
             this.masterGain.connect(this.actx.destination);
 
-            this.applyFxToNodes();
+            this.applyFxToNodes(true);
             applyOutputGain(true);
           }
           if (this.actx && this.actx.state === "suspended") {
@@ -1213,9 +1252,14 @@
       if (open) {
         requestAnimationFrame(() => {
           updatePillMarquee();
+          if (fxXyDropdown.classList.contains("open")) {
+            invalidateXYMetrics();
+            syncDeckXYUI(true);
+          }
           syncEqLoop();
         });
       } else {
+        if (draggingXY) endXYDrag();
         fxXyDropdown.classList.remove("open");
         listDropdown.classList.remove("open");
         fxBtn.setAttribute("aria-expanded", "false");
@@ -1232,6 +1276,7 @@
     }
 
     function closeAllDropdowns() {
+      if (draggingXY) endXYDrag();
       fxXyDropdown.classList.remove("open");
       listDropdown.classList.remove("open");
       fxBtn.setAttribute("aria-expanded", "false");
@@ -1254,12 +1299,14 @@
     let pillScrollOffset = 0;
     let pillPauseTicks = 8;
     let pillShouldScroll = false;
+    let pillMaxTravel = 0;
 
     let activeMarqueeRow = null;
     let activeMarqueeInner = null;
     let rowScrollOffset = 0;
     let rowPauseTicks = 6;
     let rowShouldScroll = false;
+    let rowMaxTravel = 0;
 
     function clearRowMarquee() {
       if (activeMarqueeInner) {
@@ -1270,6 +1317,7 @@
       rowScrollOffset = 0;
       rowPauseTicks = 6;
       rowShouldScroll = false;
+      rowMaxTravel = 0;
     }
 
     function startRowMarquee(row, inner) {
@@ -1281,7 +1329,8 @@
       rowScrollOffset = 0;
       rowPauseTicks = 6;
       const avail = Math.max(0, row.clientWidth - 18);
-      rowShouldScroll = inner.scrollWidth > avail + 1;
+      rowMaxTravel = Math.max(0, inner.scrollWidth - avail);
+      rowShouldScroll = rowMaxTravel > 1;
       inner.style.transform = "translate3d(0px, 0, 0)";
     }
 
@@ -1290,54 +1339,52 @@
       pillScrollOffset = 0;
       pillPauseTicks = 8;
       const avail = Math.max(0, nowPlayingBox.clientWidth - 12);
-      pillShouldScroll = nowPlaying.scrollWidth > avail + 1;
+      pillMaxTravel = Math.max(0, nowPlaying.scrollWidth - avail);
+      pillShouldScroll = pillMaxTravel > 1;
     }
 
-    // Single lightweight 8fps (125ms) tick driving both now-playing & active/hovered track row
+    // Single lightweight 8fps (125ms) tick driving both now-playing & active/hovered track row (zero layout reads)
     setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || !barVisible) return;
+      if (draggingXY && isMobileDeck()) return;
       if (window.innerWidth <= 768 && !host.classList.contains("mobile-open")) return;
 
       if (pillShouldScroll) {
         if (pillPauseTicks > 0) {
           pillPauseTicks--;
+        } else if (pillMaxTravel <= 0) {
+          pillShouldScroll = false;
+          nowPlaying.style.transform = "translate3d(0px, 0, 0)";
         } else {
-          const maxTravel = nowPlaying.scrollWidth - Math.max(0, nowPlayingBox.clientWidth - 12);
-          if (maxTravel <= 0) {
-            pillShouldScroll = false;
-            nowPlaying.style.transform = "translate3d(0px, 0, 0)";
-          } else {
-            pillScrollOffset += 4;
-            if (pillScrollOffset >= maxTravel + 16) {
-              pillScrollOffset = 0;
-              pillPauseTicks = 10;
-            }
-            nowPlaying.style.transform = `translate3d(${-pillScrollOffset}px, 0, 0)`;
+          pillScrollOffset += 4;
+          if (pillScrollOffset >= pillMaxTravel + 16) {
+            pillScrollOffset = 0;
+            pillPauseTicks = 10;
           }
+          nowPlaying.style.transform = `translate3d(${-pillScrollOffset}px, 0, 0)`;
         }
       }
 
       if (rowShouldScroll && activeMarqueeRow && activeMarqueeInner && activeMarqueeRow.isConnected && listDropdown.classList.contains("open")) {
         if (rowPauseTicks > 0) {
           rowPauseTicks--;
+        } else if (rowMaxTravel <= 0) {
+          rowShouldScroll = false;
+          activeMarqueeInner.style.transform = "translate3d(0px, 0, 0)";
         } else {
-          const maxRowTravel = activeMarqueeInner.scrollWidth - Math.max(0, activeMarqueeRow.clientWidth - 18);
-          if (maxRowTravel <= 0) {
-            rowShouldScroll = false;
-            activeMarqueeInner.style.transform = "translate3d(0px, 0, 0)";
-          } else {
-            rowScrollOffset += 4;
-            if (rowScrollOffset >= maxRowTravel + 16) {
-              rowScrollOffset = 0;
-              rowPauseTicks = 8;
-            }
-            activeMarqueeInner.style.transform = `translate3d(${-rowScrollOffset}px, 0, 0)`;
+          rowScrollOffset += 4;
+          if (rowScrollOffset >= rowMaxTravel + 16) {
+            rowScrollOffset = 0;
+            rowPauseTicks = 8;
           }
+          activeMarqueeInner.style.transform = `translate3d(${-rowScrollOffset}px, 0, 0)`;
         }
       }
     }, 125);
 
-    window.addEventListener("resize", () => {
+    const handleDeckResize = () => {
+      cachedIsMobileDeck = computeIsMobileDeck();
+      invalidateXYMetrics();
       if (window.innerWidth > 768 && host.classList.contains("mobile-open")) {
         host.classList.remove("mobile-open");
         if (mobileToggleBtn) mobileToggleBtn.setAttribute("aria-expanded", "false");
@@ -1346,7 +1393,12 @@
       if (activeMarqueeRow && activeMarqueeInner && listDropdown.classList.contains("open")) {
         startRowMarquee(activeMarqueeRow, activeMarqueeInner);
       }
-    });
+      if (barVisible && fxXyDropdown.classList.contains("open")) {
+        syncDeckXYUI(true);
+      }
+    };
+    window.addEventListener("resize", handleDeckResize);
+    window.addEventListener("orientationchange", handleDeckResize);
 
     function renderList() {
       clearRowMarquee();
@@ -1771,7 +1823,7 @@
     window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
     window.addEventListener("keydown", handleFirstGesture, { passive: true });
 
-    // XY Pad (throttled playbackRate writes on mobile so dragging never wedges audio/pause)
+    // XY Pad (rAF-coalesced compositor transforms + apply-on-release playbackRate on mobile)
     const xyPad = host.querySelector("#xy-pad");
     const xyPuck = host.querySelector("#xy-puck");
     const xyResetBtn = host.querySelector("#xy-reset-btn");
@@ -1779,9 +1831,36 @@
     const xyToneReadout = host.querySelector("#xy-tone-readout");
 
     let xyRect = null;
+    let xyHalfW = 0;
+    let xyHalfH = 0;
+    let xyActivePointerId = null;
+    let xyRafId = 0;
+    let xyPendingClientX = 0;
+    let xyPendingClientY = 0;
+    let xyHasPendingMove = false;
+    let deckXYDirty = false;
+    let lastPuckTransform = "";
+    let lastSpeedText = "";
+    let lastToneText = "";
     let lastAppliedRate = 1;
     let lastRateApplyMs = 0;
     let pendingRateTimer = 0;
+
+    function invalidateXYMetrics() {
+      xyRect = null;
+      xyHalfW = 0;
+      xyHalfH = 0;
+    }
+
+    function cacheXYMetrics() {
+      if (!xyPad) return false;
+      const rect = xyPad.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      xyRect = rect;
+      xyHalfW = (xyPad.clientWidth || rect.width) * 0.5;
+      xyHalfH = (xyPad.clientHeight || rect.height) * 0.5;
+      return true;
+    }
 
     function computeTargetRate(nx) {
       const mob = isMobileDeck();
@@ -1832,54 +1911,140 @@
       }
     }
 
-    function applyXYPad(nx, ny, { immediate = false } = {}) {
-      xyNormX = Math.max(-1, Math.min(1, nx));
-      xyNormY = Math.max(-1, Math.min(1, ny));
-      xyPuck.style.left = `${(xyNormX * 0.5 + 0.5) * 100}%`;
-      xyPuck.style.top = `${(-xyNormY * 0.5 + 0.5) * 100}%`;
+    function syncDeckXYUI(forceMeasure = false) {
+      if (!barVisible || !fxXyDropdown.classList.contains("open")) {
+        deckXYDirty = true;
+        return;
+      }
+      if (forceMeasure || xyHalfW <= 0 || xyHalfH <= 0) {
+        cacheXYMetrics();
+      }
+      const tx = xyHalfW > 0 ? (xyNormX * xyHalfW).toFixed(1) : "0";
+      const ty = xyHalfH > 0 ? (-xyNormY * xyHalfH).toFixed(1) : "0";
+      const nextTransform = `translate3d(${tx}px, ${ty}px, 0)`;
+      if (nextTransform !== lastPuckTransform) {
+        lastPuckTransform = nextTransform;
+        xyPuck.style.transform = nextTransform;
+      }
       const rate = computeTargetRate(xyNormX);
-      commitPlaybackRate(rate, immediate);
+      const speedText = `SPD ${rate.toFixed(2)}x`;
+      if (speedText !== lastSpeedText) {
+        lastSpeedText = speedText;
+        xySpeedReadout.textContent = speedText;
+      }
       const tonePct = Math.round(xyNormY * 100);
-      xySpeedReadout.textContent = `SPD ${rate.toFixed(2)}x`;
-      xyToneReadout.textContent = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
-      emitState("xy");
+      const toneText = `TONE ${tonePct >= 0 ? "+" : ""}${tonePct}%`;
+      if (toneText !== lastToneText) {
+        lastToneText = toneText;
+        xyToneReadout.textContent = toneText;
+      }
+      deckXYDirty = false;
     }
 
-    function updateXYFromClient(clientX, clientY) {
-      const rect = xyRect || xyPad.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      applyXYPad(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
+    function applyXYPad(nx, ny, opts = {}) {
+      const immediate = Boolean(opts && opts.immediate);
+      const source = opts && opts.source ? opts.source : "deck";
+      xyNormX = Math.max(-1, Math.min(1, nx));
+      xyNormY = Math.max(-1, Math.min(1, ny));
+      const rate = computeTargetRate(xyNormX);
+      commitPlaybackRate(rate, immediate);
+      syncDeckXYUI(false);
+      // During active non-immediate drags, avoid redundant cross-view broadcasts; always emit on release/reset/deck updates.
+      if (immediate || source !== "home") {
+        emitState("xy", { immediate, source });
+      }
+    }
+
+    function updateXYFromClient(clientX, clientY, immediate = false) {
+      if (!xyRect && !cacheXYMetrics()) return;
+      if (!xyRect || !xyRect.width || !xyRect.height) return;
+      const nx = ((clientX - xyRect.left) / xyRect.width) * 2 - 1;
+      const ny = 1 - ((clientY - xyRect.top) / xyRect.height) * 2;
+      applyXYPad(nx, ny, { immediate, source: "deck" });
+    }
+
+    function flushPendingXYFrame() {
+      xyRafId = 0;
+      if (!draggingXY || !xyHasPendingMove) return;
+      xyHasPendingMove = false;
+      updateXYFromClient(xyPendingClientX, xyPendingClientY, false);
+    }
+
+    function onWindowXYPointerMove(e) {
+      if (!draggingXY) return;
+      if (xyActivePointerId !== null && e.pointerId !== xyActivePointerId) return;
+      if (e.cancelable) e.preventDefault();
+      xyPendingClientX = e.clientX;
+      xyPendingClientY = e.clientY;
+      xyHasPendingMove = true;
+      if (!xyRafId) {
+        xyRafId = requestAnimationFrame(flushPendingXYFrame);
+      }
+    }
+
+    function detachXYWindowListeners() {
+      window.removeEventListener("pointermove", onWindowXYPointerMove);
+      window.removeEventListener("pointerup", endXYDrag);
+      window.removeEventListener("pointercancel", endXYDrag);
     }
 
     function endXYDrag(e) {
       if (!draggingXY) return;
-      draggingXY = false;
-      xyRect = null;
-      if (e && typeof xyPad.releasePointerCapture === "function") {
-        try { xyPad.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (e && xyActivePointerId !== null && typeof e.pointerId === "number" && e.pointerId !== xyActivePointerId) return;
+      if (xyRafId) {
+        cancelAnimationFrame(xyRafId);
+        xyRafId = 0;
       }
-      applyXYPad(xyNormX, xyNormY, { immediate: true });
+      if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY) && (e.type === "pointerup" || xyHasPendingMove)) {
+        xyPendingClientX = e.clientX;
+        xyPendingClientY = e.clientY;
+        xyHasPendingMove = true;
+      }
+      if (xyHasPendingMove && xyRect && xyRect.width && xyRect.height) {
+        xyHasPendingMove = false;
+        xyNormX = Math.max(-1, Math.min(1, ((xyPendingClientX - xyRect.left) / xyRect.width) * 2 - 1));
+        xyNormY = Math.max(-1, Math.min(1, 1 - ((xyPendingClientY - xyRect.top) / xyRect.height) * 2));
+      } else {
+        xyHasPendingMove = false;
+      }
+      const releaseId = xyActivePointerId;
+      draggingXY = false;
+      xyActivePointerId = null;
+      xyRect = null;
+      suppressDocClickUntil = performance.now() + 80;
+      detachXYWindowListeners();
+      if (releaseId !== null && typeof xyPad.releasePointerCapture === "function") {
+        try { xyPad.releasePointerCapture(releaseId); } catch (_) {}
+      }
+      applyXYPad(xyNormX, xyNormY, { immediate: true, source: "deck" });
     }
 
     xyPad.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+      if (draggingXY && xyActivePointerId !== null && e.pointerId !== xyActivePointerId) return;
       e.preventDefault();
       e.stopPropagation();
       draggingXY = true;
-      xyRect = xyPad.getBoundingClientRect();
+      xyActivePointerId = e.pointerId;
+      xyHasPendingMove = false;
+      cacheXYMetrics();
       try { xyPad.setPointerCapture(e.pointerId); } catch (_) {}
-      updateXYFromClient(e.clientX, e.clientY);
+      window.addEventListener("pointermove", onWindowXYPointerMove);
+      window.addEventListener("pointerup", endXYDrag);
+      window.addEventListener("pointercancel", endXYDrag);
+      updateXYFromClient(e.clientX, e.clientY, false);
     });
-    xyPad.addEventListener("pointermove", (e) => {
-      if (!draggingXY) return;
-      e.preventDefault();
-      updateXYFromClient(e.clientX, e.clientY);
+    xyPad.addEventListener("touchmove", (e) => {
+      if (draggingXY && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    xyPad.addEventListener("lostpointercapture", (e) => {
+      if (draggingXY && (xyActivePointerId === null || e.pointerId === xyActivePointerId)) {
+        endXYDrag(e);
+      }
     });
-    xyPad.addEventListener("pointerup", endXYDrag);
-    xyPad.addEventListener("pointercancel", endXYDrag);
-    xyPad.addEventListener("lostpointercapture", endXYDrag);
-    xyPad.addEventListener("dblclick", () => applyXYPad(0, 0, { immediate: true }));
-    xyResetBtn.addEventListener("click", (e) => { e.stopPropagation(); applyXYPad(0, 0, { immediate: true }); });
-    applyXYPad(0, 0, { immediate: true });
+    xyPad.addEventListener("dblclick", () => applyXYPad(0, 0, { immediate: true, source: "deck" }));
+    xyResetBtn.addEventListener("click", (e) => { e.stopPropagation(); applyXYPad(0, 0, { immediate: true, source: "deck" }); });
+    applyXYPad(0, 0, { immediate: true, source: "deck" });
 
     // FX Knobs
     const knobState = { hpf: 0, lpf: 1, reverb: 0, bass: 0, bitcrush: 0 };
@@ -1912,44 +2077,84 @@
       }
     ];
 
-    function setKnobValue(cfg, norm, userInitiated = false) {
+    function setKnobValue(cfg, norm, userInitiated = false, force = false) {
       const clamped = Math.max(0, Math.min(1, norm));
+      if (!force && Math.abs(clamped - knobState[cfg.id]) < 0.0005) return;
       knobState[cfg.id] = clamped;
       cfg.el.style.setProperty("--angle", `${(-135 + clamped * 270).toFixed(1)}deg`);
       cfg.el.setAttribute("aria-valuenow", String(Math.round(clamped * 100)));
-      cfg.valEl.textContent = cfg.format(clamped);
+      const nextText = cfg.format(clamped);
+      if (cfg.valEl.textContent !== nextText) cfg.valEl.textContent = nextText;
       if (userInitiated) meter.ensureGraph();
       meter.setFxParam(cfg.id, clamped);
       emitState("fx");
     }
 
     function resetAllKnobs(userInitiated = false) {
-      setKnobValue(knobConfigs[0], 0, userInitiated);
-      setKnobValue(knobConfigs[1], 1, userInitiated);
-      setKnobValue(knobConfigs[2], 0, userInitiated);
-      setKnobValue(knobConfigs[3], 0, userInitiated);
-      setKnobValue(knobConfigs[4], 0, userInitiated);
+      setKnobValue(knobConfigs[0], 0, userInitiated, true);
+      setKnobValue(knobConfigs[1], 1, userInitiated, true);
+      setKnobValue(knobConfigs[2], 0, userInitiated, true);
+      setKnobValue(knobConfigs[3], 0, userInitiated, true);
+      setKnobValue(knobConfigs[4], 0, userInitiated, true);
     }
 
     knobConfigs.forEach((cfg) => {
       let startY = 0;
       let startVal = 0;
+      let activeKnobPointerId = null;
+      let knobRafId = 0;
+      let pendingKnobY = 0;
+      let hasPendingKnobY = false;
+
+      const flushKnob = () => {
+        knobRafId = 0;
+        if (activeKnobPointerId === null || !hasPendingKnobY) return;
+        hasPendingKnobY = false;
+        setKnobValue(cfg, startVal + (startY - pendingKnobY) / 85, true);
+      };
+
       cfg.el.addEventListener("pointerdown", (e) => {
+        if (activeKnobPointerId !== null && e.pointerId !== activeKnobPointerId) return;
         e.preventDefault();
         e.stopPropagation();
         startY = e.clientY;
         startVal = knobState[cfg.id];
+        activeKnobPointerId = e.pointerId;
+        hasPendingKnobY = false;
         cfg.el.classList.add("is-dragging");
-        cfg.el.setPointerCapture(e.pointerId);
+        try { cfg.el.setPointerCapture(e.pointerId); } catch (_) {}
       });
       cfg.el.addEventListener("pointermove", (e) => {
-        if (!cfg.el.classList.contains("is-dragging")) return;
-        setKnobValue(cfg, startVal + (startY - e.clientY) / 85, true);
+        if (activeKnobPointerId === null || e.pointerId !== activeKnobPointerId) return;
+        if (e.cancelable) e.preventDefault();
+        pendingKnobY = e.clientY;
+        hasPendingKnobY = true;
+        if (!knobRafId) knobRafId = requestAnimationFrame(flushKnob);
       });
-      const endDrag = () => cfg.el.classList.remove("is-dragging");
+      cfg.el.addEventListener("touchmove", (e) => {
+        if (activeKnobPointerId !== null && e.cancelable) e.preventDefault();
+      }, { passive: false });
+      const endDrag = (e) => {
+        if (activeKnobPointerId === null) return;
+        if (e && typeof e.pointerId === "number" && e.pointerId !== activeKnobPointerId) return;
+        if (knobRafId) {
+          cancelAnimationFrame(knobRafId);
+          knobRafId = 0;
+        }
+        if (hasPendingKnobY) {
+          hasPendingKnobY = false;
+          setKnobValue(cfg, startVal + (startY - pendingKnobY) / 85, true);
+        }
+        const pid = activeKnobPointerId;
+        activeKnobPointerId = null;
+        cfg.el.classList.remove("is-dragging");
+        suppressDocClickUntil = performance.now() + 80;
+        try { cfg.el.releasePointerCapture(pid); } catch (_) {}
+      };
       cfg.el.addEventListener("pointerup", endDrag);
       cfg.el.addEventListener("pointercancel", endDrag);
-      cfg.el.addEventListener("dblclick", () => setKnobValue(cfg, cfg.id === "lpf" ? 1 : 0, true));
+      cfg.el.addEventListener("lostpointercapture", endDrag);
+      cfg.el.addEventListener("dblclick", () => setKnobValue(cfg, cfg.id === "lpf" ? 1 : 0, true, true));
       cfg.el.addEventListener("keydown", (e) => {
         const step = 0.05;
         if (e.key === "ArrowUp" || e.key === "ArrowRight") {
@@ -1973,6 +2178,10 @@
       listDropdown.classList.toggle("open", openList);
       fxBtn.setAttribute("aria-expanded", String(openFxXy));
       listBtn.setAttribute("aria-expanded", String(openList));
+      if (openFxXy) {
+        invalidateXYMetrics();
+        syncDeckXYUI(true);
+      }
       if (openList) renderList();
       else clearRowMarquee();
     }
@@ -1981,7 +2190,10 @@
     listBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleDropdown("list"); });
     fxXyDropdown.addEventListener("click", (e) => e.stopPropagation());
     listDropdown.addEventListener("click", (e) => e.stopPropagation());
-    document.addEventListener("click", () => closeAllDropdowns());
+    document.addEventListener("click", () => {
+      if (performance.now() < suppressDocClickUntil) return;
+      closeAllDropdowns();
+    });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAllDropdowns(); });
 
     // 8-FPS Mini EQ Visualizer + FX: HIGH Background Reactivity Pulse
@@ -2210,6 +2422,7 @@
         return;
       }
       eqRaf = requestAnimationFrame(renderEq);
+      if (draggingXY && isMobileDeck()) return;
 
       if (fxFull && barVisible && now - lastPulseMs >= 40) {
         lastPulseMs = now;
@@ -2385,7 +2598,14 @@
       setBarVisible(visible) {
         barVisible = Boolean(visible);
         if (!barVisible) closeAllDropdowns();
-        else requestAnimationFrame(updatePillMarquee);
+        else {
+          requestAnimationFrame(() => {
+            updatePillMarquee();
+            if (deckXYDirty && fxXyDropdown.classList.contains("open")) {
+              syncDeckXYUI(true);
+            }
+          });
+        }
         syncEqLoop();
       },
       setPulseTarget(fn) {

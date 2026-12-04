@@ -118,7 +118,7 @@ const FISHING_ACHIEVEMENTS = [
     icon: "🫧",
     title: "Pearl Diver",
     desc: "Prestige at least once for Mastery Pearls.",
-    check: (s) => (Number(s.pearls) || 0) >= 1
+    check: (s) => ((Number(s.pearls) || 0) + (Number(s.pearlLuckLevel) || 0)) >= 1
   },
   {
     id: "book_100",
@@ -126,8 +126,43 @@ const FISHING_ACHIEVEMENTS = [
     title: "Complete Angler",
     desc: "Discover all 25 species in the Collection Book.",
     check: (s) => countDiscoveredSpecies(s) >= (typeof FISH_SPECIES !== "undefined" ? FISH_SPECIES.length : 25)
+  },
+  {
+    id: "first_modifier",
+    icon: "🍀",
+    title: "Touched by Luck",
+    desc: "Catch your first Rare Modified fish (Giant, Golden, Ghost, Rainbow, or Prismatic).",
+    check: (s) => countBookModifiers(s).total >= 1
+  },
+  {
+    id: "modifier_collector",
+    icon: "🌈",
+    title: "Collector of Wonders",
+    desc: "Discover 3 distinct Rare Modifiers or land a Rainbow / Prismatic fish.",
+    check: (s) => {
+      const m = countBookModifiers(s);
+      return m.distinct.size >= 3 || m.distinct.has("rainbow") || m.distinct.has("prismatic");
+    }
   }
 ];
+
+function countBookModifiers(state) {
+  const distinct = new Set();
+  let total = 0;
+  if (!state || !state.book) return { total, distinct };
+  for (const entry of Object.values(state.book)) {
+    const mods = entry && entry.modifiers;
+    if (!mods || typeof mods !== "object") continue;
+    for (const [k, cnt] of Object.entries(mods)) {
+      const n = Math.max(0, Number(cnt) || 0);
+      if (n > 0) {
+        total += n;
+        distinct.add(k);
+      }
+    }
+  }
+  return { total, distinct };
+}
 
 function countBookShinies(state) {
   if (!state || !state.book) return 0;
