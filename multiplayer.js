@@ -73,8 +73,10 @@
     isMock: false,
     memberId: null,
     joinedAt: 0,
-    members: [], // [{ id, name, level, zone, boatTier, angler, joinedAt, isHost, isSelf }]
+    members: [], // [{ id, name, level, zone, boatTier, angler, action, joinedAt, isHost, isSelf }]
     feed: [],    // recent catch events
+    currentAction: "idle",
+    _peerActions: new Map(),
     _heartbeatTimer: null,
     _syncDebounceTimer: null,
     _lastPresenceSig: "",
@@ -129,6 +131,7 @@
         zone,
         boatTier,
         angler,
+        action: this.currentAction || "idle",
         joinedAt: this.joinedAt || Date.now()
       };
     },
@@ -282,6 +285,11 @@
           this._handleIncomingCatch(payload);
         });
 
+        ch.on("broadcast", { event: "action" }, ({ payload }) => {
+          if (this.channel !== ch || !payload) return;
+          this._handleIncomingAction(payload);
+        });
+
         const subscribed = await new Promise((resolve) => {
           let settled = false;
           const timeout = setTimeout(() => {
@@ -347,6 +355,7 @@
       this.isMock = false;
       this.members = [];
       this.feed = [];
+      this._peerActions.clear();
       this._lastPresenceSig = "";
 
       if (ch) {
@@ -399,6 +408,9 @@
         const latest = entries[entries.length - 1];
         if (!latest || typeof latest !== "object") continue;
         const id = latest.id || key;
+        const presAction = latest.action === "cast_back" || latest.action === "in_water" || latest.action === "biting"
+          ? latest.action
+          : "idle";
         byId.set(id, {
           id,
           name: String(latest.name || "Angler").slice(0, 24),
@@ -406,6 +418,7 @@
           zone: typeof normalizeZoneId === "function" ? normalizeZoneId(latest.zone) : (latest.zone || "pier"),
           boatTier: Math.max(1, Math.min(5, Math.floor(Number(latest.boatTier) || 1))),
           angler: typeof sanitizeAngler === "function" ? sanitizeAngler(latest.angler) : null,
+          action: this._peerActions.get(id) || presAction,
           joinedAt: Number(latest.joinedAt) || Date.now(),
           isSelf: id === this.memberId
         });
@@ -492,7 +505,42 @@
       }
     },
 
+    broadcastAction(action) {
+      const clean = action === "cast_back" || action === "in_water" || action === "biting" ? action : "idle";
+      if (this.currentAction === clean) return;
+      this.currentAction = clean;
+      if (!this.isInRoom() || this.isMock || !this.channel) return;
+      try {
+        this.channel.send({
+          type: "broadcast",
+          event: "action",
+          payload: {
+            senderId: this.memberId,
+            action: clean,
+            ts: Date.now()
+          }
+        });
+      } catch (err) {
+        console.warn("[multiplayer] action broadcast failed:", err);
+      }
+    },
+
+    _handleIncomingAction(payload) {
+      if (!payload || !payload.senderId || payload.senderId === this.memberId) return;
+      const senderId = String(payload.senderId);
+      const clean = payload.action === "cast_back" || payload.action === "in_water" || payload.action === "biting"
+        ? payload.action
+        : "idle";
+      this._peerActions.set(senderId, clean);
+      const member = this.members.find((m) => m.id === senderId);
+      if (member) member.action = clean;
+      if (this.game && this.game.waterScene && typeof this.game.waterScene.setRemoteAction === "function") {
+        this.game.waterScene.setRemoteAction(senderId, clean);
+      }
+    },
+
     broadcastCatch(catchRecord, soldVal) {
+      this.currentAction = "idle";
       if (!this.isInRoom() || !catchRecord) return;
       const payload = {
         senderId: this.memberId,
@@ -821,6 +869,7 @@
             hatColor: "#f6bd60",
             outfitColor: "#2a9d8f"
           },
+          action: "cast_back",
           joinedAt: Date.now() - 90000,
           isHost: false,
           isSelf: false
@@ -840,6 +889,7 @@
             hatColor: "#e76f51",
             outfitColor: "#6d597a"
           },
+          action: "idle",
           joinedAt: Date.now() - 60000,
           isHost: false,
           isSelf: false
@@ -859,6 +909,7 @@
             hatColor: "#3a86ff",
             outfitColor: "#355070"
           },
+          action: "in_water",
           joinedAt: Date.now() - 30000,
           isHost: false,
           isSelf: false

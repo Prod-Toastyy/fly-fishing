@@ -866,7 +866,8 @@ class WaterScene {
     this.particles = [];
     this.texts = [];
     this.remotePlayers = [];
-    this.remoteCatchFx = new Map(); // memberId -> { untilMs, fishName, color, badge, isSpecial, pulseUntilMs }
+    this.remoteCatchFx = new Map(); // memberId -> { startedMs, untilMs, holdUntilMs, fishName, color, badge, isSpecial }
+    this.remoteActions = new Map(); // memberId -> "idle" | "cast_back" | "in_water" | "biting"
     this.lastNow = 0;
 
     if (this.quality !== "off") {
@@ -1069,7 +1070,45 @@ class WaterScene {
   }
 
   setRemotePlayers(players) {
-    this.remotePlayers = Array.isArray(players) ? players.slice(0, 3) : [];
+    const next = Array.isArray(players) ? players.slice(0, 3) : [];
+    const activeIds = new Set();
+    for (let i = 0; i < next.length; i++) {
+      const p = next[i];
+      if (!p || !p.id) continue;
+      activeIds.add(p.id);
+      if (p.action && !this.remoteActions.has(p.id)) {
+        this.remoteActions.set(p.id, p.action);
+      }
+    }
+    for (const id of Array.from(this.remoteActions.keys())) {
+      if (!activeIds.has(id)) this.remoteActions.delete(id);
+    }
+    this.remotePlayers = next;
+    this.forceRedraw = true;
+  }
+
+  setRemoteAction(memberId, action) {
+    if (!memberId) return;
+    const valid = action === "cast_back" || action === "in_water" || action === "biting" ? action : "idle";
+    const prev = this.remoteActions.get(memberId) || "idle";
+    this.remoteActions.set(memberId, valid);
+
+    // If a peer just cut from cast_back/idle -> in_water, pop a subtle splash where their bobber lands
+    if (valid === "in_water" && prev !== "in_water" && prev !== "biting" && this.quality !== "off" && this.width > 0) {
+      const idx = this.remotePlayers.findIndex((p) => p && p.id === memberId);
+      if (idx >= 0 && idx < 3) {
+        const slotXrs = [0.45, 0.64, 0.80];
+        const bobXr = Math.min(0.95, slotXrs[idx] + 0.062);
+        const bx = this.width * bobXr;
+        const by = this.height * this.waterLineRatio;
+        this.ringSplash(bx, by, 0.34, "#cfeeff");
+      }
+    }
+    // If peer starts a new cast while still in catch-celebration hold, let them cut straight into cast_back
+    if (valid === "cast_back") {
+      const fx = this.remoteCatchFx.get(memberId);
+      if (fx) fx.holdUntilMs = 0;
+    }
     this.forceRedraw = true;
   }
 
@@ -1082,10 +1121,11 @@ class WaterScene {
     const badge = modInfo
       ? modInfo.badgeText
       : (payload.isShiny ? "✨ SHINY" : (payload.rarity === "legendary" ? "👑 LEGENDARY" : ""));
+    this.remoteActions.set(memberId, "idle");
     this.remoteCatchFx.set(memberId, {
       startedMs: now,
-      untilMs: now + (isSpecial ? 4200 : 2600),
-      pulseUntilMs: now + 1100,
+      untilMs: now + (isSpecial ? 4200 : 2800),
+      holdUntilMs: now + (isSpecial ? 2800 : 2200),
       fishName: String(payload.fishName || "Fish"),
       badge,
       color: (modInfo && modInfo.color) || (payload.isShiny ? "#ffd166" : rarInfo.color),
@@ -1155,7 +1195,12 @@ class WaterScene {
     const boatTier = typeof getCurrentBoatTier === "function" ? getCurrentBoatTier() : 1;
     const ang = (typeof GameState !== "undefined" && GameState && GameState.angler) ? GameState.angler : null;
     const peerSig = this.remotePlayers.length
-      ? this.remotePlayers.map((p) => `${p.id}:${p.boatTier}:${p.level}:${p.name}`).join(",")
+      ? this.remotePlayers.map((p) => {
+          const act = this.remoteActions.get(p.id) || p.action || "idle";
+          const fx = this.remoteCatchFx.get(p.id);
+          const holding = fx && nowMs < fx.holdUntilMs ? "1" : "0";
+          return `${p.id}:${p.boatTier}:${p.level}:${p.name}:${act}:${holding}`;
+        }).join(",")
       : "";
     const visualSig = ang
       ? `${zoneId}|${boatTier}|${ang.body || ""}|${ang.skin || ""}|${ang.hairStyle || ""}|${ang.hairColor || ""}|${ang.hat || ""}|${ang.hatColor || ""}|${ang.outfitColor || ""}|${peerSig}`
@@ -2083,14 +2128,56 @@ class WaterScene {
       const by = waterY(slot.xr) + h * slot.yOff + bob;
       const tilt = (!isOff && waveAmp) ? Math.cos(slot.xr * 16.0 + timeSec * 2.1 + i) * 0.036 : 0;
 
+      // Discrete expressive 4-pose state machine:
+      // 1) "cast_back" — leans slightly back, rod pulled back ready to cast
+      // 2) "in_water" / "biting" — cuts to forward pose with curved line & red/white bobber in the water
+      // 3) "caught" — holds rod up high in celebration with dangling caught fish
+      // 4) "idle" — calm resting pose, no bobber in water
       const fx = this.remoteCatchFx.get(peer.id);
-      const pulsing = Boolean(fx && nowMs < fx.pulseUntilMs);
-      const rodAngle = pulsing ? -1.12 : ROD.REST;
+      const isHoldingCatch = Boolean(fx && nowMs < fx.holdUntilMs);
+      const rawAction = this.remoteActions.get(peer.id) || peer.action || "idle";
+      const pose = isHoldingCatch ? "caught" : rawAction;
+      const isCastBack = pose === "cast_back";
+      const isInWater = pose === "in_water" || pose === "biting";
+      const isBiting = pose === "biting";
+      const isCaught = pose === "caught";
+
+      let lean = 0;
+      let rodAngle = ROD.REST;
+      let bend = 1.5;
+      if (isCastBack) {
+        lean = -0.18;
+        rodAngle = -2.18;
+        bend = -5.5;
+      } else if (isInWater) {
+        lean = 0.06;
+        rodAngle = isBiting ? -0.46 : -0.34;
+        bend = isBiting ? 8.5 : 3.5;
+      } else if (isCaught) {
+        lean = -0.14;
+        rodAngle = -1.44;
+        bend = 7.5;
+      }
+
+      // Rotate rod pivot around hip by lean (mirrors local angler geometry so hands stay locked on grip)
+      const hip = { x: 0, y: -4 };
+      const cosL = Math.cos(lean);
+      const sinL = Math.sin(lean);
+      const pdx = ROD.PX - hip.x;
+      const pdy = ROD.PY - hip.y;
+      const pivot = {
+        x: hip.x + pdx * cosL - pdy * sinL,
+        y: hip.y + pdx * sinL + pdy * cosL
+      };
+
       const dir = { x: Math.cos(rodAngle), y: Math.sin(rodAngle) };
-      const pivot = { x: ROD.PX, y: ROD.PY };
-      const rodLen = 40;
+      const perp = { x: -dir.y, y: dir.x };
+      const rodLen = 42;
       const tipL = { x: pivot.x + rodLen * dir.x, y: pivot.y + rodLen * dir.y };
-      const ctrl = { x: pivot.x + 0.5 * rodLen * dir.x - dir.y * 2, y: pivot.y + 0.5 * rodLen * dir.y + dir.x * 2 };
+      const ctrl = {
+        x: pivot.x + 0.5 * rodLen * dir.x + perp.x * bend,
+        y: pivot.y + 0.5 * rodLen * dir.y + perp.y * bend
+      };
       const offX = vecBoat.w * (vecBoat.anglerX || 0);
       const offY = vecBoat.anglerY || 0;
 
@@ -2105,8 +2192,8 @@ class WaterScene {
       ctx.save();
       ctx.translate(offX, offY);
       drawAnglerCharacter(ctx, peer.angler, {
-        lean: pulsing ? -0.1 : 0,
-        hip: { x: 0, y: -4 },
+        lean,
+        hip,
         pivot, tipL, ctrl, dir,
         showRod: true
       });
@@ -2117,40 +2204,139 @@ class WaterScene {
       }
       ctx.restore();
 
-      // Gentle cast line & small bobber out in front of remote boat
+      // World-space rod tip coordinates
       const cosT = Math.cos(tilt);
       const sinT = Math.sin(tilt);
       const tipLx = tipL.x + offX;
       const tipLy = tipL.y + offY;
       const tipX = bx + (tipLx * cosT - tipLy * sinT) * sc;
       const tipY = by + (tipLx * sinT + tipLy * cosT) * sc;
-      const bobXr = Math.min(0.95, slot.xr + 0.055);
-      const bobX = w * bobXr;
-      const bobY = waterY(bobXr) + (pulsing && !isOff ? Math.sin(timeSec * 28) * 2.5 * u : 0);
 
-      ctx.save();
-      ctx.strokeStyle = "rgba(235, 245, 255, 0.45)";
-      ctx.lineWidth = Math.max(1, 0.9 * u);
-      ctx.beginPath();
-      ctx.moveTo(tipX, tipY);
-      ctx.quadraticCurveTo((tipX + bobX) * 0.5, (tipY + bobY) * 0.5 + 8 * u, bobX, bobY);
-      ctx.stroke();
-
-      ctx.fillStyle = pulsing ? "#ff595e" : "#f6bd60";
-      ctx.beginPath();
-      ctx.arc(bobX, bobY, 3.1 * u * slot.scale, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (pulsing && !isOff) {
-        const ringR = (5 + ((nowMs - fx.startedMs) * 0.018) % 12) * u * slot.scale;
-        ctx.strokeStyle = fx.color || "#fff3b0";
-        ctx.globalAlpha = 0.75;
-        ctx.lineWidth = 1.4 * u;
+      if (isCastBack && !isOff) {
+        // Crisp wind-up motion flick behind the raised-back rod tip
+        ctx.save();
+        ctx.strokeStyle = "rgba(235, 248, 255, 0.55)";
+        ctx.lineWidth = Math.max(1.2, 1.3 * u);
+        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.ellipse(bobX, bobY, ringR, ringR * 0.34, 0, 0, Math.PI * 2);
+        ctx.arc(bx, by - 14 * sc, 28 * sc, -2.55, -1.95);
         ctx.stroke();
+        ctx.restore();
+      } else if (isInWater) {
+        // Frame 2: Cut straight to cast line + visible two-tone bobber floating in the water
+        const bobXr = Math.min(0.95, slot.xr + 0.062);
+        const bobX = w * bobXr;
+        const bobFloat = isOff
+          ? 0
+          : (isBiting ? Math.sin(timeSec * 26 + i) * 3.0 * u : Math.sin(timeSec * 3.1 + i * 1.7) * 1.1 * u);
+        const bobY = waterY(bobXr) + bobFloat;
+        const bobR = 3.8 * u * slot.scale;
+
+        ctx.save();
+        // Curved fishing line from rod tip to bobber
+        ctx.strokeStyle = isBiting ? "rgba(255, 245, 210, 0.78)" : "rgba(235, 245, 255, 0.55)";
+        ctx.lineWidth = Math.max(1, 1.0 * u);
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        const slack = isBiting ? 2 * u : 9 * u;
+        ctx.quadraticCurveTo((tipX + bobX) * 0.5, (tipY + bobY) * 0.5 + slack, bobX, bobY - bobR * 0.6);
+        ctx.stroke();
+
+        // Water surface ripple ring around the bobber
+        if (!isOff) {
+          const ringPhase = isBiting ? ((timeSec * 2.4 + i * 0.3) % 1) : ((timeSec * 0.65 + i * 0.4) % 1);
+          const ringR = (bobR * 1.35) + ringPhase * (isBiting ? 13 : 8) * u * slot.scale;
+          ctx.strokeStyle = isBiting ? "rgba(255, 218, 128, 0.85)" : "rgba(215, 240, 255, 0.55)";
+          ctx.globalAlpha = (1 - ringPhase) * (isBiting ? 0.85 : 0.55);
+          ctx.lineWidth = Math.max(1, (isBiting ? 1.5 : 1.1) * u);
+          ctx.beginPath();
+          ctx.ellipse(bobX, bobY + bobR * 0.2, ringR, ringR * 0.34, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Classic two-tone red-top / white-bottom fishing bobber
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(bobX, bobY, bobR, 0, Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = isBiting ? "#ff3b4e" : "#e84a5f";
+        ctx.beginPath();
+        ctx.arc(bobX, bobY, bobR, Math.PI, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(10, 22, 36, 0.65)";
+        ctx.lineWidth = Math.max(0.8, 0.9 * u * slot.scale);
+        ctx.beginPath();
+        ctx.arc(bobX, bobY, bobR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Tiny bright "!" indicator above bobber when their fish is biting
+        if (isBiting) {
+          ctx.fillStyle = "#ffe066";
+          ctx.font = `900 ${Math.max(10, 12 * u * slot.scale)}px Inter, "Segoe UI", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText("!", bobX, bobY - bobR - 3 * u);
+        }
+        ctx.restore();
+      } else if (isCaught) {
+        // Frame 3: Rod held high overhead with a freshly caught fish dangling off the line!
+        const lineDrop = 14 * sc;
+        const sway = isOff ? 0 : Math.sin(timeSec * 8 + i) * 2.2 * sc;
+        const fishX = tipX + sway;
+        const fishY = tipY + lineDrop;
+        const fishColor = (fx && fx.color) ? fx.color : "#ffd166";
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(240, 248, 255, 0.72)";
+        ctx.lineWidth = Math.max(1, 1.0 * u);
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(fishX, fishY - 4 * sc);
+        ctx.stroke();
+
+        // Crisp little caught fish silhouette hanging vertically from the line
+        ctx.translate(fishX, fishY);
+        ctx.rotate(sway * 0.04);
+        ctx.fillStyle = fishColor;
+        ctx.strokeStyle = "rgba(10, 22, 36, 0.7)";
+        ctx.lineWidth = Math.max(0.8, 1.0 * sc);
+
+        // Tail fin at bottom
+        ctx.beginPath();
+        ctx.moveTo(0, 5.5 * sc);
+        ctx.lineTo(-4.2 * sc, 10.5 * sc);
+        ctx.lineTo(4.2 * sc, 10.5 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Body
+        ctx.beginPath();
+        ctx.ellipse(0, 1 * sc, 3.8 * sc, 6.2 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Eye
+        ctx.fillStyle = "#0e1726";
+        ctx.beginPath();
+        ctx.arc(1.1 * sc, -2.2 * sc, 1.0 * sc, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Celebratory sparkle star near the catch if shiny/rare/modifier
+        if (fx && fx.isSpecial && !isOff) {
+          const sp = 0.65 + 0.35 * Math.sin(timeSec * 14);
+          ctx.fillStyle = "#ffffff";
+          ctx.globalAlpha = sp;
+          ctx.beginPath();
+          ctx.arc(-6 * sc, -3 * sc, 1.8 * sc, 0, Math.PI * 2);
+          ctx.arc(6.5 * sc, 2 * sc, 1.4 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       // Crisp Name + Level pill above remote boat
       const label = `${peer.name} · Lv.${peer.level || 1}`;

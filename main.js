@@ -83,6 +83,7 @@ class FlyFishingGame {
     }
     this.setStatusBanner("Hold Cast (or Space) to sweep the arc");
     this.updateCastButtons();
+    window.FishingMultiplayer?.broadcastAction("idle");
   }
 
   applyZoneTheme(zoneId, opts = {}) {
@@ -277,6 +278,7 @@ class FlyFishingGame {
       castBtn.classList.add("is-holding");
       this.castDial.startCharge();
       sound.playSfx("charge");
+      window.FishingMultiplayer?.broadcastAction("cast_back");
       this.setStatusBanner("Sweeping arc — release on GREEN for fastest bite!");
     };
 
@@ -531,6 +533,7 @@ class FlyFishingGame {
     this.phase = FISHING_PHASE.WAITING_BITE;
     this.biteTimerSec = this.pendingBiteTimer;
     sound.playSfx("plop", { power: q });
+    window.FishingMultiplayer?.broadcastAction("in_water");
     if (perfect) {
       GameState.perfectCasts = (Number(GameState.perfectCasts) || 0) + 1;
       setTimeout(() => sound.playSfx("perfect"), 90);
@@ -559,6 +562,7 @@ class FlyFishingGame {
       this.phase = FISHING_PHASE.IDLE;
       this.biteTimerSec = 0;
       this.waterScene.retractLine();
+      window.FishingMultiplayer?.broadcastAction("idle");
       this.setStatusBanner("Nothing bit — Hold Cast (or Space) to try again.");
       this.updateCastButtons();
       return;
@@ -566,6 +570,7 @@ class FlyFishingGame {
     this.phase = FISHING_PHASE.BITING;
     this.biteWindowSec = 3.0;
     this.waterScene.setBobber(true, true);
+    window.FishingMultiplayer?.broadcastAction("biting");
     sound.playSfx("bite");
     this.waterScene.kickRod(0.4);
     this.setStatusBanner("BITE! Click REEL IN or press Space!");
@@ -1424,6 +1429,7 @@ class FlyFishingGame {
         this.hookedCatch = null;
         this.phase = FISHING_PHASE.IDLE;
         this.waterScene.retractLine();
+        window.FishingMultiplayer?.broadcastAction("idle");
         this.setStatusBanner("Fish got off the hook! Hold Cast to try again.");
         this.updateCastButtons();
       }
