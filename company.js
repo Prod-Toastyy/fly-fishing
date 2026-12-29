@@ -13,6 +13,10 @@ const WING_HERO_THEME_AWARDS = {
   velvet: "combo50"
 };
 
+// Northern Lights takes every achievement of all three games. This id in the cross-game unlocks means the other two are done.
+const WING_HERO_TOTAL_ACHIEVEMENTS = 12;
+const OTHER_GAMES_DONE = "other-games-done";
+
 function computeWingUnlockedThemeIds(awards) {
   return Object.keys(WING_HERO_THEME_AWARDS).filter((id) => awards && awards[WING_HERO_THEME_AWARDS[id]]);
 }
@@ -618,6 +622,9 @@ class CompanyUI {
         ? computeWingUnlockedThemeIds(wings.awards)
         : Object.keys(WING_HERO_THEME_AWARDS).filter((id) => this.pretzelsUnlocked.has(id));
       for (const id of wingIds) next.add(id);
+      const pretzelsDone = res.data && Array.isArray(res.data.unlockedAchievements) && res.data.unlockedAchievements.length >= PRETZELS_TOTAL_ACHIEVEMENTS;
+      const wingsDone = wings.ok ? Object.keys(wings.awards || {}).length >= WING_HERO_TOTAL_ACHIEVEMENTS : this.pretzelsUnlocked.has(OTHER_GAMES_DONE);
+      if (pretzelsDone && wingsDone) next.add(OTHER_GAMES_DONE);
       if (res.data) {
         for (const id of computePretzelsUnlockedThemeIds(res.data)) {
           next.add(id);
@@ -759,8 +766,7 @@ class CompanyUI {
 
   syncSecretThemeUnlock() {
     if (!window.ToastyyFX || !Array.isArray(ToastyyFX.THEMES)) return;
-    const allNonSecret = ToastyyFX.THEMES.filter((t) => !t.secret && this.getThemeRule(t.id).group !== "wings");
-    const allEarned = allNonSecret.length > 0 && allNonSecret.every((t) => this.isThemeUnlocked(t.id));
+    const allEarned = this.isTrophyUnlocked("all_achievements") && this.pretzelsUnlocked.has(OTHER_GAMES_DONE);
     const wasUnlocked = typeof ToastyyFX.isUnlocked === "function" && ToastyyFX.isUnlocked("northern-lights");
     if (allEarned) {
       if (typeof ToastyyFX.unlockTheme === "function") ToastyyFX.unlockTheme("northern-lights");
