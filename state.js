@@ -811,7 +811,7 @@ function saveGameToLocal(syncCloud = false, immediate = false) {
   } catch (err) {
     console.warn("Local save skipped:", err);
   }
-  if (syncCloud && typeof CloudSave !== "undefined" && CloudSave.user) {
+  if (syncCloud && typeof CloudSave !== "undefined" && CloudSave.canPush()) {
     if (immediate) CloudSave.pushToCloud(snapshot);
     else CloudSave.queuePush(snapshot);
   }
@@ -825,9 +825,56 @@ function saveGameOnExit() {
   } catch (err) {
     console.warn("Exit local save skipped:", err);
   }
-  if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.flushOnExit === "function") {
+  if (typeof CloudSave !== "undefined" && CloudSave.canPush() && typeof CloudSave.flushOnExit === "function") {
     CloudSave.flushOnExit(snapshot);
   }
+}
+
+/* Pearls ever earned: spending them on luck is progress too, not a step back */
+function getPearlsEarned(save) {
+  const luck = Math.max(0, Math.min(PEARL_LUCK_CONFIG.maxLevel, Math.floor(Number(save && save.pearlLuckLevel) || 0)));
+  return Math.max(0, Number(save && save.pearls) || 0) + PEARL_LUCK_CONFIG.costs.slice(0, luck).reduce((a, b) => a + b, 0);
+}
+
+/* What a player keeps forever, taken from two saves of the same account. Choosing one save as a whole used to
+ * throw away the other's catches: modified fish, achievements, records. Merging twice changes nothing. */
+function mergeLastingProgress(a, b) {
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const obj = (v) => (v && typeof v === "object" ? v : {});
+  const most = (k) => Math.max(num(a[k]), num(b[k]));
+  const union = (k) => Array.from(new Set([...(Array.isArray(a[k]) ? a[k] : []), ...(Array.isArray(b[k]) ? b[k] : [])]));
+
+  const book = {};
+  for (const id of new Set([...Object.keys(obj(a.book)), ...Object.keys(obj(b.book))])) {
+    const x = obj(obj(a.book)[id]);
+    const y = obj(obj(b.book)[id]);
+    const modifiers = {};
+    for (const k of new Set([...Object.keys(obj(x.modifiers)), ...Object.keys(obj(y.modifiers))])) {
+      modifiers[k] = Math.max(num(obj(x.modifiers)[k]), num(obj(y.modifiers)[k]));
+    }
+    book[id] = {
+      caughtCount: Math.max(num(x.caughtCount), num(y.caughtCount)),
+      bestLen: Math.max(num(x.bestLen), num(y.bestLen)),
+      shinyCount: Math.max(num(x.shinyCount), num(y.shinyCount)),
+      modifiers,
+      firstCaughtAt: [x.firstCaughtAt, y.firstCaughtAt].filter(Boolean).sort()[0] || null
+    };
+  }
+
+  const pearlLuckLevel = Math.min(PEARL_LUCK_CONFIG.maxLevel, most("pearlLuckLevel"));
+  const earned = Math.max(getPearlsEarned(a), getPearlsEarned(b));
+  return {
+    book,
+    pearlLuckLevel,
+    pearls: Math.max(0, earned - getPearlsEarned({ pearlLuckLevel })),
+    achievements: union("achievements"),
+    discoveredZones: union("discoveredZones"),
+    totalCaughtAllTime: most("totalCaughtAllTime"),
+    lifetimeEarnings: most("lifetimeEarnings"),
+    bestCatchValue: most("bestCatchValue"),
+    perfectCasts: most("perfectCasts"),
+    highestLevelAllTime: most("highestLevelAllTime")
+  };
 }
 
 function loadGameFromLocal() {

@@ -486,7 +486,8 @@ class FlyFishingGame {
     GameState = createDefaultState();
     localStorage.removeItem(SAVE_KEY);
     if (typeof CloudSave !== "undefined" && CloudSave.user) {
-      CloudSave.pushToCloud(getGameSnapshot());
+      CloudSave.comparedUserId = CloudSave.user.id;
+      CloudSave.pushToCloud(getGameSnapshot(), true); // a wipe is meant to win over the cloud save
     }
     if (window.FishingLeaderboard && typeof window.FishingLeaderboard.clear === "function") {
       window.FishingLeaderboard.clear();
@@ -1548,6 +1549,7 @@ class FlyFishingGame {
     if (nowMs - this.lastSaveMs > 10000) {
       this.lastSaveMs = nowMs;
       saveGameToLocal(true);
+      this.company?.ensureCompared();
     }
 
     requestAnimationFrame((ts) => this.loop(ts));

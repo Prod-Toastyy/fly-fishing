@@ -88,11 +88,22 @@ function saveHasProgress(saveObj) {
 
 function computeSaveProgressScore(saveObj) {
   if (!saveObj || typeof saveObj !== "object") return 0;
-  const pearls = Number(saveObj.pearls) || 0;
+  const pearls = getPearlsEarned(saveObj);
   const caught = Number(saveObj.totalCaughtAllTime) || 0;
   const items = Array.isArray(saveObj.ownedItems) ? saveObj.ownedItems.length : 0;
   const researched = Array.isArray(saveObj.researched) ? saveObj.researched.length : 0;
   return pearls * 100000 + caught * 100 + items * 10 + researched * 10;
+}
+
+/* Which account the save on this device was last synced with. Another account's save is never mixed in. */
+const SAVE_OWNER_KEY = "flyfishing_save_owner_v1";
+
+function readSaveOwner() {
+  try { return localStorage.getItem(SAVE_OWNER_KEY); } catch (_) { return null; }
+}
+
+function writeSaveOwner(userId) {
+  try { localStorage.setItem(SAVE_OWNER_KEY, userId); } catch (_) { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -302,6 +313,14 @@ class CompanyUI {
     input?.addEventListener("keydown", (e) => { if (e.key === "Enter") doSave(); });
   }
 
+  // Called with every autosave: compares with the cloud when that has not happened yet (failed, or signed in elsewhere)
+  ensureCompared() {
+    if (typeof CloudSave === "undefined" || !CloudSave.user || CloudSave.canPush() || this._syncingCloud) return;
+    if (Date.now() < (this._nextCompareAt || 0)) return;
+    this._nextCompareAt = Date.now() + 20000;
+    this.syncWithCloud({ silent: true });
+  }
+
   async syncWithCloud({ silent = false, forcePush = false } = {}) {
     if (typeof CloudSave === "undefined" || !CloudSave.user) {
       return { ok: false, message: "Sign in first to sync." };
@@ -311,6 +330,7 @@ class CompanyUI {
     }
 
     this._syncingCloud = true;
+    const userId = CloudSave.user.id;
     try {
       await this.refreshCrossGameUnlocks();
 
@@ -324,6 +344,9 @@ class CompanyUI {
         }
         cloudSave = res.data;
       }
+      if (!CloudSave.user || CloudSave.user.id !== userId) {
+        return { ok: false, message: "Account changed. Please sync again." };
+      }
 
       const cloudHas = saveHasProgress(cloudSave);
       const localHas = saveHasProgress(GameState);
@@ -332,17 +355,26 @@ class CompanyUI {
       const cloudTime = Number(cloudSave && cloudSave.lastSavedAt) || 0;
       const localTime = Number(GameState.lastSavedAt) || 0;
 
+      const owner = readSaveOwner();
+      const otherOwner = Boolean(owner && owner !== userId);
+
       const shouldLoadCloud = Boolean(
         !forcePush &&
         cloudHas &&
-        (!localHas || cloudScore > localScore || (cloudScore === localScore && cloudTime > localTime))
+        (!localHas || otherOwner || cloudScore > localScore || (cloudScore === localScore && cloudTime > localTime))
       );
 
+      const lasting = !forcePush && cloudHas && localHas && !otherOwner
+        ? mergeLastingProgress(cloudSave, GameState)
+        : null;
+
       if (shouldLoadCloud) {
-        if (applyLoadedState(cloudSave)) {
+        if (applyLoadedState({ ...cloudSave, ...lasting })) {
+          CloudSave.comparedUserId = userId;
+          writeSaveOwner(userId);
           this.game.resetFishingPhase();
           const offlineCatches = computeOfflineProgress();
-          saveGameToLocal(false);
+          saveGameToLocal(true, true);
           this.game.applyZoneTheme(GameState.currentZone);
           sound.applyVolumes();
           this.game.syncOptionsInputs();
@@ -373,8 +405,12 @@ class CompanyUI {
         }
       }
 
+      if (lasting) Object.assign(GameState, lasting);
+      CloudSave.comparedUserId = userId;
+      writeSaveOwner(userId);
+
       if (localHas || forcePush) {
-        const pushed = await CloudSave.pushToCloud(getGameSnapshot());
+        const pushed = await CloudSave.pushToCloud(getGameSnapshot(), forcePush);
         this.renderAccount();
         if (!pushed) {
           const msg = CloudSave.lastError || "Cloud upload failed.";

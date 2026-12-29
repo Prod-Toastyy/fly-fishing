@@ -524,6 +524,7 @@ const CloudSave = {
       if (error) throw error;
       this.lastError = "";
       this.lastSyncedAt = Date.now();
+      this._cloudStamp = data ? data.updated_at : null;
       this.setStatus("Cloud: Synced", "online");
       return { ok: true, data: data ? data.save_data : null, updatedAt: data ? data.updated_at : null, error: null };
     } catch (error) {
@@ -550,6 +551,17 @@ const CloudSave = {
     }
   },
 
+  // Only upload once this device has seen what the cloud holds (company.js syncWithCloud). An older save on another
+  // device, or in a tab that was asleep, would otherwise replace newer progress before the two were compared.
+  comparedUserId: null,
+  // updated_at of the cloud save this page last read or wrote. An upload only goes through while the cloud still
+  // has exactly that save; if another device saved in between, the two are compared again first.
+  _cloudStamp: null,
+
+  canPush() {
+    return Boolean(this.user && this.comparedUserId === this.user.id);
+  },
+
   queuePush(snapshotObj) {
     if (!this.user || !snapshotObj) return;
     this._pendingSnapshot = snapshotObj;
@@ -569,7 +581,7 @@ const CloudSave = {
   _flushPending() {
     const snap = this._pendingSnapshot;
     this._pendingSnapshot = null;
-    if (snap) this.pushToCloud(snap);
+    if (snap && this.canPush()) this.pushToCloud(snap);
   },
 
   _buildRowPayload(snapshotObj) {
@@ -584,13 +596,19 @@ const CloudSave = {
     };
   },
 
-  async _upsertSave(rowPayload) {
-    return this.client
-      .from(CLOUD_SAVES_TABLE)
-      .upsert(rowPayload, { onConflict: "user_id" });
+  async _writeSave(rowPayload, force) {
+    const table = this.client.from(CLOUD_SAVES_TABLE);
+    let query;
+    if (force) query = table.upsert(rowPayload, { onConflict: "user_id" });
+    else if (this._cloudStamp) query = table.update(rowPayload).eq("user_id", rowPayload.user_id).eq("updated_at", this._cloudStamp);
+    else query = table.insert(rowPayload);
+    const { data, error } = await query.select("updated_at");
+    const changedElsewhere = error ? error.code === "23505" : !(data && data.length);
+    if (!error && !changedElsewhere) this._cloudStamp = data[0].updated_at;
+    return { error: changedElsewhere ? null : error, changedElsewhere };
   },
 
-  async pushToCloud(snapshotObj) {
+  async pushToCloud(snapshotObj, force = false) {
     if (!(await this.ensureReady()) || !this.user || !snapshotObj) return false;
     if (this.syncInFlight) {
       this._pendingSnapshot = snapshotObj;
@@ -602,7 +620,7 @@ const CloudSave = {
 
     try {
       const rowPayload = this._buildRowPayload(snapshotObj);
-      let { error } = await this._upsertSave(rowPayload);
+      let { error, changedElsewhere } = await this._writeSave(rowPayload, force);
 
       if (error && (error.status === 401 || /jwt/i.test(error.message || ""))) {
         const { data: refreshed } = await this.client.auth.refreshSession();
@@ -610,11 +628,17 @@ const CloudSave = {
           this.session = refreshed.session;
           this.user = refreshed.session.user || this.user;
           rowPayload.user_id = this.user.id;
-          ({ error } = await this._upsertSave(rowPayload));
+          ({ error, changedElsewhere } = await this._writeSave(rowPayload, force));
         }
       }
 
       if (error) throw error;
+      if (changedElsewhere) {
+        this.comparedUserId = null; // the next autosave compares and merges
+        this._pendingSnapshot = null;
+        this.lastError = "Your save changed on another device. Merging…";
+        return false;
+      }
       this.lastError = "";
       this.lastSyncedAt = Date.now();
       this.setStatus("Cloud: Synced", "online");
@@ -634,19 +658,23 @@ const CloudSave = {
   flushOnExit(snapshotObj) {
     try {
       if (!this.user || !this.session || !this.session.access_token || !snapshotObj) return;
-      const body = JSON.stringify(this._buildRowPayload(snapshotObj));
+      if (!this._cloudStamp) return;
+      const row = this._buildRowPayload(snapshotObj);
+      const body = JSON.stringify(row);
       if (body.length > 60000) return;
-      fetch(`${SUPABASE_URL}/rest/v1/${CLOUD_SAVES_TABLE}?on_conflict=user_id`, {
-        method: "POST",
+      const match = `user_id=eq.${row.user_id}&updated_at=eq.${encodeURIComponent(this._cloudStamp)}`;
+      fetch(`${SUPABASE_URL}/rest/v1/${CLOUD_SAVES_TABLE}?${match}`, {
+        method: "PATCH",
         keepalive: true,
         headers: {
           "Content-Type": "application/json",
           "apikey": SUPABASE_ANON_KEY,
           "Authorization": `Bearer ${this.session.access_token}`,
-          "Prefer": "resolution=merge-duplicates,return=minimal"
+          "Prefer": "return=minimal"
         },
         body
       }).catch(() => {});
+      this._cloudStamp = row.updated_at;
     } catch (e) { /* ignore */ }
   }
 };
