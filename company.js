@@ -3,15 +3,33 @@
 const CROSSGAME_THEMES_CACHE_KEY = "flyfishing_crossgame_themes_v1";
 const PRETZELS_TOTAL_ACHIEVEMENTS = 28;
 
+// Classics earned in Wing Hero (wing_saves.save_data.awards). Some can also be earned by reaching a Fly Fishing island.
+const WING_HERO_THEME_AWARDS = {
+  amber: "first_day",
+  tide: "crown",
+  synth: "rio",
+  cloud: "stars50",
+  storm: "wings1000",
+  velvet: "combo50"
+};
+
+function computeWingUnlockedThemeIds(awards) {
+  return Object.keys(WING_HERO_THEME_AWARDS).filter((id) => awards && awards[WING_HERO_THEME_AWARDS[id]]);
+}
+
 const THEME_UNLOCK_RULES = {
-  // Starter themes (Home Pier)
-  amber:    { group: "starter", order: 1 },
-  zone:     { group: "starter", order: 2 },
+  // Starter themes, the same four as on the home page plus the game's own colors
+  zone:     { group: "starter", order: 1 },
+  meteors:  { group: "starter", order: 2 },
   phosphor: { group: "starter", order: 3 },
-  cloud:    { group: "starter", order: 4 },
+  frost:    { group: "starter", order: 4 },
+  abyss:    { group: "starter", order: 5 },
+
+  // Wing Hero achievements
+  amber:    { group: "wings", label: "Wing Hero: Opening Day", order: 80 },
+  cloud:    { group: "wings", label: "Wing Hero: Star Chef",   order: 81 },
 
   // Fly Fishing island / zone unlocks
-  frost:    { group: "zone", zone: "lake",  order: 10 },
   tide:     { group: "zone", zone: "lake",  order: 11 },
   lantern:  { group: "zone", zone: "lake",  order: 12 },
   velvet:   { group: "zone", zone: "river", order: 20 },
@@ -19,8 +37,6 @@ const THEME_UNLOCK_RULES = {
   aurora:   { group: "zone", zone: "river", order: 22 },
   synth:    { group: "zone", zone: "coast", order: 30 },
   biolum:   { group: "zone", zone: "coast", order: 31 },
-  meteors:  { group: "zone", zone: "ocean", order: 40 },
-  abyss:    { group: "zone", zone: "ocean", order: 41 },
   volcanic: { group: "zone", zone: "ocean", order: 42 },
 
   // Fly Fishing trophy unlocks
@@ -592,12 +608,16 @@ class CompanyUI {
   async refreshCrossGameUnlocks() {
     const next = new Set(this._readLocalPretzelsUnlocked());
     if (typeof CloudSave !== "undefined" && CloudSave.user && typeof CloudSave.loadPretzelsSave === "function") {
-      const res = await CloudSave.loadPretzelsSave();
+      const [res, wings] = await Promise.all([CloudSave.loadPretzelsSave(), CloudSave.loadWingAwards()]);
       if (!res || !res.ok) {
         // Keep existing cached cross-game unlocks on transient network/query errors
         this.renderThemeDropdown();
         return;
       }
+      const wingIds = wings.ok
+        ? computeWingUnlockedThemeIds(wings.awards)
+        : Object.keys(WING_HERO_THEME_AWARDS).filter((id) => this.pretzelsUnlocked.has(id));
+      for (const id of wingIds) next.add(id);
       if (res.data) {
         for (const id of computePretzelsUnlockedThemeIds(res.data)) {
           next.add(id);
@@ -694,6 +714,7 @@ class CompanyUI {
     }
     const rule = this.getThemeRule(themeId);
     if (rule.group === "starter") return true;
+    if (this.pretzelsUnlocked.has(themeId)) return true; // earned in another game
     if (rule.group === "zone") {
       const reqZone = rule.zone;
       const unlocked = Array.isArray(GameState.unlockedZones) ? GameState.unlockedZones : [];
@@ -707,9 +728,6 @@ class CompanyUI {
     }
     if (rule.group === "trophy") {
       return this.isTrophyUnlocked(rule.trophy);
-    }
-    if (rule.group === "pretzels") {
-      return this.pretzelsUnlocked.has(themeId);
     }
     if (rule.group === "secret") {
       return Boolean(window.ToastyyFX && typeof ToastyyFX.isUnlocked === "function" && ToastyyFX.isUnlocked(themeId));
@@ -729,18 +747,19 @@ class CompanyUI {
     if (rule.group === "pretzels") {
       return rule.label || "Pete's Pretzels";
     }
+    if (rule.group === "wings") return rule.label;
     return "Locked";
   }
 
   applyTheme() {
     const desired = ToastyyFX.getTheme();
-    const safeId = this.isThemeUnlocked(desired) ? desired : "amber";
+    const safeId = this.isThemeUnlocked(desired) ? desired : "meteors";
     ToastyyFX.setTheme(safeId, { persist: false });
   }
 
   syncSecretThemeUnlock() {
     if (!window.ToastyyFX || !Array.isArray(ToastyyFX.THEMES)) return;
-    const allNonSecret = ToastyyFX.THEMES.filter((t) => !t.secret);
+    const allNonSecret = ToastyyFX.THEMES.filter((t) => !t.secret && this.getThemeRule(t.id).group !== "wings");
     const allEarned = allNonSecret.length > 0 && allNonSecret.every((t) => this.isThemeUnlocked(t.id));
     const wasUnlocked = typeof ToastyyFX.isUnlocked === "function" && ToastyyFX.isUnlocked("northern-lights");
     if (allEarned) {
@@ -758,7 +777,7 @@ class CompanyUI {
     if (!select || !window.ToastyyFX) return;
     this.syncSecretThemeUnlock();
     const current = ToastyyFX.getTheme();
-    const effective = this.isThemeUnlocked(current) ? current : "amber";
+    const effective = this.isThemeUnlocked(current) ? current : "meteors";
     if (effective !== current) {
       ToastyyFX.setTheme(effective, { persist: false });
     }
@@ -769,6 +788,7 @@ class CompanyUI {
       { id: "zone",     label: "Fly Fishing Waters" },
       { id: "trophy",   label: "Fly Fishing Trophies" },
       { id: "pretzels", label: "Pete's Pretzels Unlocks" },
+      { id: "wings",    label: "Wing Hero Unlocks" },
       { id: "secret",   label: "\u2726 Secret", secretOnly: true }
     ];
 
@@ -787,7 +807,7 @@ class CompanyUI {
       if (!items.length) continue;
 
       const optgroup = document.createElement("optgroup");
-      optgroup.label = grp.id === "pretzels" && !signedIn
+      optgroup.label = (grp.id === "pretzels" || grp.id === "wings") && !signedIn
         ? `${grp.label} (Sign in to sync)`
         : grp.label;
 
@@ -813,8 +833,8 @@ class CompanyUI {
     const hint = this.$("theme-unlock-hint");
     if (hint) {
       hint.textContent = signedIn
-        ? "Unlock themes via deeper waters, trophies, and your synced Pete's Pretzels progress."
-        : "Unlock themes via deeper waters, trophies, or sign in above to sync Pete's Pretzels unlocks.";
+        ? "Unlock themes via deeper waters, trophies, and your synced Pete's Pretzels and Wing Hero progress."
+        : "Unlock themes via deeper waters, trophies, or sign in above to sync Pete's Pretzels and Wing Hero unlocks.";
     }
 
     const dots = this.$("theme-preview-dots");

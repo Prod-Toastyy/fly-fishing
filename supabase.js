@@ -535,6 +535,22 @@ const CloudSave = {
     }
   },
 
+  async loadWingAwards() {
+    if (!(await this.ensureReady()) || !this.user) return { ok: false, awards: null };
+    try {
+      const { data, error } = await this.client
+        .from("wing_saves")
+        .select("awards:save_data->awards")
+        .eq("user_id", this.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return { ok: true, awards: data ? data.awards : null };
+    } catch (error) {
+      console.warn("[cloud] Wing Hero unlocks skipped:", error);
+      return { ok: false, awards: null };
+    }
+  },
+
   async loadPretzelsSave() {
     if (!(await this.ensureReady()) || !this.user) return { ok: false, data: null, error: null };
     try {

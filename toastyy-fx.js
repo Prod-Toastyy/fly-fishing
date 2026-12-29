@@ -44,7 +44,7 @@
     { id: "diamond-sparkly", name: "Diamond Sparkly",    note: "Prism diamonds",    fx: ["diamonds", "sparkles", "stars"], bg: "#08121c", surface: "#0e1f30", card: "#142b42", hover: "#1c3b59", accent: "#b8ecff", ink: "#06121c", text: "#f0faff", muted: "#9ec9e6", warm: "#ffffff" },
     { id: "rgb-rainbow",     name: "Moving RGB Rainbow", note: "Spectrum prism",    fx: ["rainbow", "stars"],             bg: "#111018", surface: "#191724", card: "#221f30", hover: "#2e2a40", accent: "#ff5964", ink: "#120c14", text: "#f5f3ff", muted: "#b2a8cc", warm: "#ffd166" }
   ];
-  const DEFAULT_THEME = "amber";
+  const DEFAULT_THEME = "meteors";
   // Calm / cozy themes that intentionally stay serene and non-reactive even on FX: HIGH
   const CHILL_THEMES = new Set(["amber", "cloud", "frost", "tide", "zone"]);
   const SITES = [
